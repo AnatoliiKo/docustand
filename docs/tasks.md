@@ -19,14 +19,13 @@
 ### Add the maintenance agent contract
 
 - Goal: a project runs scheduled maintenance jobs through a model provider that the owner picks per project; without a provider every other part of the standard works.
-- Done when: `.repo.yaml` accepts `maintain_adapter` and `maintain_schedule` with `none` and `off` as defaults; the `manual` adapter and the `manifold` provider run `docs-drift` and `baseline-burndown` on `cinema-ops` and open a PR; the adapter folder holds a `README` with the run command.
+- Done when: `.repo.yaml` accepts `maintain_adapter` and `maintain_schedule` with `none` and `off` as defaults; the `manual` adapter and a provider named by `maintain_provider` on the runner `vm-docker` run `docs-drift` and `baseline-burndown` on `cinema-ops` and open a PR; the adapter folder holds a `README` with the run command.
 - Stopped at: the adapter `manual` ran on `cinema-ops` on 2026-11-28: `docs-drift` opened PR 146, `baseline-burndown` ended without changes, see `docs/pilot-log.md`. The owner chose a provider contract of the template instead of one CI action: a command reads a JSON request and writes JSON edits, and docustand applies the edits.
-- Next: an ADR on the provider contract that supersedes the CI adapter of ADR 0035; then the `manifold` provider with a scheduled workflow through Tailscale Funnel.
-- Refs: ADR 0027, ADR 0035, PR 24, `cinema-ops` PR 145 and PR 146, `protocol/v1.md` of `manifold`.
+- Next: the owner accepts ADR 0039; then the answer `maintain_provider` and the provider contract in the template.
+- Refs: ADR 0027, ADR 0035, ADR 0039, PR 24, `cinema-ops` PR 145 and PR 146.
 
 ## Backlog
 
-- Deploy the Manifold gateway on the VM `docker` and expose only its client routes through Tailscale Funnel — the maintenance workflow of GitHub Actions reaches the gateway only this way, and the worker routes stay in the VPN.
 - Add a triage task that sorts every finding of a new project into tool fixes, baseline entries, code errors and owner decisions — onboarding takes days because nothing sorts the findings; test it on `manifold`.
 - Replace the six migration pull requests of `repo-init` with one pull request — each step waits for the merge of the previous one; the owner allows old violations in dated baselines of that pull request; target 30 min of owner time, at most 1 h.
 - Set the `repo-init` answers from the code and ask only what the code does not decide — the questions take owner time that defaults save.

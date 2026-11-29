@@ -1,7 +1,7 @@
 # 0035. Maintenance agent contract
 
 Date: 2026-11-17
-Status: accepted
+Status: superseded by ADR 0039
 
 ## Context
 

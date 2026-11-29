@@ -23,7 +23,7 @@
 5. Renovate raises a pull request that changes `_commit` in `.repo.yaml`, and `copier update -a .repo.yaml` brings the template files up to date.
 6. Detachment removes `_src_path` and `_commit` from `.repo.yaml`, the plugin from `.claude/settings.json` and the docustand lines from `AGENTS.md`; the rendered files stay and work without docustand.
 
-Maintenance jobs, when `maintain_adapter` is not `none` (ADR 0035):
+Maintenance jobs, when `maintain_adapter` is not `none` (ADR 0039):
 
 1. An adapter in `.maintain/<adapter>/` calls `mise run maintain -- run <job>`; `start` creates `maintain/<job>` from the fresh default branch.
 2. The agent command reads the instruction of `.maintain/jobs/<job>.md` on stdin and edits files.
