@@ -19,6 +19,7 @@ Copier, hk and the tools through mise; the structure, the checks and the profile
 | Level: base or full | always | `level` |
 | Report schedule: monthly, weekly (recommended), twice a week, off | always | `report_schedule` |
 | CI runner: GitHub-hosted `ubuntu-latest` (default) or the label of a self-hosted runner | the repository is private and the owner has self-hosted runners | `ci_runner` |
+| Template updates by Renovate: none, manual (default) or auto (patch and minor merge after the checks) | always | `template_updates` |
 | Language of comments and documents: English (default), Russian, or detect | always | `language` |
 | Maintenance agent: none (recommended for rarely edited projects) or manual | always | `maintain_adapter` |
 | Is the detected stack right? | the profile is ambiguous or missing | `stack` |

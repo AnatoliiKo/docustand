@@ -8,6 +8,14 @@
 - Next: the Actions usage of `cinema-ops` for December.
 - Refs: ADR 0036, `template/.github/workflows/standard-ci.yml.jinja` and the report workflow of the template.
 
+### Add the answer `template_updates` for Renovate template pull requests
+
+- Goal: a project chooses whether Renovate opens template update pull requests and whether it merges them.
+- Done when: `template_updates` accepts `none`, `manual` and `auto` with `manual` as default; `auto` merges patch and minor template updates after the required checks pass and keeps major updates manual; ADR 0038 supersedes ADR 0034; `cinema-ops` uses `auto`.
+- Stopped at: the answer, the rendered rules of `.github/renovate.json`, tests and ADR 0038 are in PR review.
+- Next: a release, then `template_updates: auto` in `cinema-ops`.
+- Refs: ADR 0034, ADR 0038.
+
 ### Set up `cinema-ops` as the reference repository
 
 - Goal: one repository shows the whole standard working before docustand reaches other projects.
@@ -26,7 +34,6 @@
 
 ## Backlog
 
-- Merge Renovate template updates without conflicts after green CI automatically — each release needs a manual merge in every project; it changes ADR 0034.
 - Deploy the Manifold gateway on the VM `docker` and expose only its client routes through Tailscale Funnel — the maintenance workflow of GitHub Actions reaches the gateway only this way, and the worker routes stay in the VPN.
 - Add a triage task that sorts every finding of a new project into tool fixes, baseline entries, code errors and owner decisions — onboarding takes days because nothing sorts the findings; test it on `manifold`.
 - Replace the six migration pull requests of `repo-init` with one pull request — each step waits for the merge of the previous one; the owner allows old violations in dated baselines of that pull request; target 30 min of owner time, at most 1 h.

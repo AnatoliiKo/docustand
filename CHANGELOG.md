@@ -3,6 +3,12 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- The answer `template_updates` (`none`, `manual`, `auto`; default `manual`) sets the Renovate pull requests of the template, see ADR 0038: `none` turns them off, `manual` keeps the owner merge, `auto` merges patch and minor template updates after the required checks pass. `.github/renovate.json` renders from `renovate.json.jinja`; under `manual` it is unchanged.
+
 ## 0.12.2 — 2026-11-28
 
 ### Fixed

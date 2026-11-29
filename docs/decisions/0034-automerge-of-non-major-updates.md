@@ -1,7 +1,7 @@
 # 0034. Automerge of non-major updates
 
 Date: 2026-11-17
-Status: accepted
+Status: superseded by ADR 0038
 Supersedes: [ADR 0018](0018-weekly-grouped-dependency-updates.md)
 
 ## Context

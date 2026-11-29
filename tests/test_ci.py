@@ -311,6 +311,45 @@ def test_renovate_copier_updates_never_automerge(renovate, source):
         assert rules[-1] == {"matchFileNames": ["template/**"], "automerge": False}
 
 
+COPIER_MAJOR_RULE = {"matchManagers": ["copier"], "matchUpdateTypes": ["major"], "automerge": False}
+
+
+def _renovate_for(tmp_path, mode):
+    dest = tmp_path / mode
+    result = run_copier(dest, project_name="demo", template_updates=mode)
+    assert result.returncode == 0, result.stderr
+    return json.loads((dest / ".github/renovate.json").read_text())
+
+
+def _copier_rules(config):
+    return [r for r in config["packageRules"] if r.get("matchManagers") == ["copier"] and "matchDepNames" not in r]
+
+
+def test_template_updates_default_is_manual(renovate):
+    assert _copier_rules(renovate) == [COPIER_RULE]
+
+
+def test_template_updates_none_turns_off_copier_pull_requests(tmp_path):
+    assert _copier_rules(_renovate_for(tmp_path, "none")) == [{**COPIER_RULE, "enabled": False}]
+
+
+def test_template_updates_auto_merges_minor_and_patch_only(tmp_path):
+    config = _renovate_for(tmp_path, "auto")
+    rules = config["packageRules"]
+    # The major rule comes last, so a later copier rule cannot turn its automerge back on.
+    assert _copier_rules(config) == [{**COPIER_RULE, "automerge": True}, COPIER_MAJOR_RULE]
+    assert rules.index(COPIER_MAJOR_RULE) > rules.index({**COPIER_RULE, "automerge": True}) > rules.index(MAJOR_RULE)
+    assert MAJOR_RULE in rules
+    assert config["platformAutomerge"] is False
+    for rule in SHORTHAND_RULES:
+        assert rule in rules
+
+
+def test_copier_rejects_unknown_template_updates(render, tmp_path):
+    result = render(tmp_path, check=False, project_name="demo", template_updates="always")
+    assert result.returncode != 0
+
+
 SHORTHAND_RULES = [
     {"matchManagers": ["copier"], "matchDepNames": ["/^gh:/"],
      "overridePackageName": "{{{replace '^gh:' 'https://github.com/' depName}}}"},
@@ -355,9 +394,9 @@ def test_docustand_renovate_matches_template_files():
     assert (REPO_ROOT / workflow).exists() and (REPO_ROOT / mise).exists()
 
 
-def test_docustand_renovate_is_template_plus_documented_extras():
+def test_docustand_renovate_is_template_plus_documented_extras(rendered):
     root_text = (REPO_ROOT / ".github/renovate.json").read_text()
-    template_text = (REPO_ROOT / "template/.github/renovate.json").read_text()
+    template_text = (rendered / ".github/renovate.json").read_text()
     root = json.loads(root_text)
     template = json.loads(template_text)
 
