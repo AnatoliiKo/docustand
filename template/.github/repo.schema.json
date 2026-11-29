@@ -33,6 +33,7 @@
     "report_schedule": {"enum": ["off", "monthly", "weekly", "twice-weekly"]},
     "ci_runner": {"type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$"},
     "maintain_adapter": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "not": {"const": "jobs"}},
+    "maintain_provider": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
     "maintain_schedule": {"enum": ["off", "monthly", "weekly"]},
     "template_updates": {"enum": ["none", "manual", "auto"]},
     "deployed": {"type": "boolean"},

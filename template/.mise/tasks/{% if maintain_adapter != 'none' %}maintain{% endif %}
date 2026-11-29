@@ -1,10 +1,10 @@
 #!/usr/bin/env -S uv run --script
-#MISE description="Run a maintenance job: prompt, start, publish or run"
+#MISE description="Run a maintenance job: prompt, start, publish, run or provide"
 # /// script
 # requires-python = ">=3.13"
 # dependencies = ["pyyaml==6.0.3"]
 # ///
-"""Usage: maintain prompt|start|publish|run JOB [--local] [-- AGENT COMMAND]
+"""Usage: maintain prompt|start|publish|run|provide JOB [--local] [-- AGENT COMMAND]
 
 `run` loads the whole code before the agent starts, so an agent cannot change the publishing step.
 `.mise/lib/` is taken next to this script; the repository is the one of the current folder.
@@ -21,7 +21,7 @@ sys.stdout.reconfigure(line_buffering=True)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import maintain as m
 
-USAGE = "usage: maintain prompt|start|publish|run JOB [--local] [-- AGENT COMMAND]"
+USAGE = "usage: maintain prompt|start|publish|run|provide JOB [--local] [-- AGENT COMMAND]"
 
 
 def main(argv: list[str]) -> int:
@@ -29,7 +29,8 @@ def main(argv: list[str]) -> int:
     args, agent = argv[:split], argv[split + 1:]
     local = "--local" in args
     words = [a for a in args if a != "--local"]
-    if len(words) != 2 or words[0] not in ("prompt", "start", "publish", "run") or len(args) - len(words) > 1:
+    if len(words) != 2 or words[0] not in ("prompt", "start", "publish", "run", "provide") or len(args) - len(words) > 1 \
+            or (agent and words[0] == "provide"):
         print(USAGE, file=sys.stderr)
         return 1
     command, name = words
@@ -45,6 +46,8 @@ def main(argv: list[str]) -> int:
             return m.start(root, name, local)
         if command == "publish":
             return m.publish(root, name, local)
+        if command == "provide":
+            return m.provide(root, name, local)
         return m.run_job(root, name, local, agent)
     except m.Failure as err:
         print(f"maintain: {err}", file=sys.stderr)
