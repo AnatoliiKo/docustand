@@ -119,6 +119,16 @@ ci_runs_on:
   default: "{{ ci_runner if ci_runner.startswith('ubuntu-') else '[self-hosted, ' ~ ci_runner ~ ']' }}"
   when: false
 
+# Renovate pull requests of the template: not opened, merged by the owner, or merged after the checks (ADR 0038).
+template_updates:
+  type: str
+  help: Template updates by Renovate (none, manual or auto)
+  choices:
+    none: none
+    manual: manual
+    auto: auto
+  default: manual
+
 maintain_adapter:
   type: str
   help: Maintenance agent adapter (none, manual or the name of an own adapter)

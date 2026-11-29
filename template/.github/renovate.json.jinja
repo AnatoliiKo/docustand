@@ -13,8 +13,15 @@
     {"matchManagers": ["mise"], "groupName": "mise tools"},
     {"matchUpdateTypes": ["minor", "patch", "pin", "digest"], "groupName": "non-major dependencies", "schedule": ["* 0-5 * * 1"], "automerge": true},
     {"matchUpdateTypes": ["major"], "dependencyDashboardApproval": true, "automerge": false},
-    {"matchManagers": ["copier"], "minimumReleaseAge": null, "automerge": false, "groupName": null, "schedule": ["at any time"]},
+{%- if template_updates == 'auto' %}
+    {"matchManagers": ["copier"], "minimumReleaseAge": null, "automerge": true, "groupName": null, "schedule": ["at any time"]},
+    {"matchManagers": ["copier"], "matchUpdateTypes": ["major"], "automerge": false},
+{%- else %}
+    {"matchManagers": ["copier"], "minimumReleaseAge": null, "automerge": false, "groupName": null, "schedule": ["at any time"]{% if template_updates == 'none' %}, "enabled": false{% endif %}},
+{%- endif %}
+{%- raw %}
     {"matchManagers": ["copier"], "matchDepNames": ["/^gh:/"], "overridePackageName": "{{{replace '^gh:' 'https://github.com/' depName}}}"},
     {"matchManagers": ["copier"], "matchDepNames": ["/^gl:/"], "overridePackageName": "{{{replace '^gl:' 'https://gitlab.com/' depName}}}"}
+{%- endraw %}
   ]
 }
