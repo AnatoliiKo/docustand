@@ -26,7 +26,7 @@
 Maintenance jobs, when `maintain_adapter` is not `none` (ADR 0039):
 
 1. An adapter in `.maintain/<adapter>/` calls `mise run maintain -- run <job>`; `start` creates `maintain/<job>` from the fresh default branch.
-2. The agent command reads the instruction of `.maintain/jobs/<job>.md` on stdin and edits files.
+2. The agent command reads the instruction of `.maintain/jobs/<job>.md` on stdin and edits files. `provide <job>` instead sends the instruction and the job files to the provider command of `maintain_provider` and applies its whole-file edits inside the job paths.
 3. `publish` reads the job limits and the protected paths from the base commit, checks every changed path before it runs any code of the tree, runs `mise run check` and commits through the hooks.
 4. `publish` pushes only `maintain/<job>` and opens a pull request; the owner merges it.
 

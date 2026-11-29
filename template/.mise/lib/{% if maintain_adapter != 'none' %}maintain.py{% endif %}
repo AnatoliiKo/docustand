@@ -5,7 +5,9 @@ The manifest, the protected paths and the answers come from the base commit, nev
 import json
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -504,6 +506,146 @@ def publish(root: Path, job_name: str, local: bool) -> int:
     with marks_file(root, job).open("a") as marks:
         marks.write(head_of(root) + "\n")
     return deliver(root, job, base, local)
+
+
+# ADR 0039
+CONTRACT = 1
+LATER = 75
+MAX_FILE = 100_000
+MAX_REQUEST = 1_000_000
+PROVIDER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+KEY_CHARS = re.compile(r"[^A-Za-z0-9._:-]")
+SYSTEM = ("You maintain a repository. Follow the instruction of the job. Change only the files the request "
+          "holds or new files inside the allowed paths. Answer with JSON that matches the schema: every edit "
+          "gives the whole new content of a file, or deletes it. Answer with an empty list when nothing needs "
+          "a change.")
+SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["edits"],
+    "properties": {"edits": {"type": "array", "items": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["path"],
+        "properties": {"path": {"type": "string"}, "content": {"type": "string"}, "delete": {"const": True}},
+        "oneOf": [{"required": ["content"]}, {"required": ["delete"]}],
+    }}},
+}
+
+
+def provider_name(root: Path, ref: str) -> str:
+    """The command of `maintain_provider` at `ref`; a provider of the tree never runs."""
+    try:
+        answers = yaml.safe_load(show(root, ref, ANSWERS) or "") or {}
+    except yaml.YAMLError as err:
+        raise Failure(f"{ANSWERS} is invalid at {ref}: {err}") from err
+    name = answers.get("maintain_provider", "none") if isinstance(answers, dict) else "none"
+    if not isinstance(name, str) or name == "none":
+        raise Failure("no provider: the answer `maintain_provider` is `none`")
+    if not PROVIDER_NAME.match(name):
+        raise Failure(f"`maintain_provider` is not a command name: {name}")
+    return name
+
+
+def request_files(root: Path, boundary: Boundary) -> tuple[list[dict[str, str]], list[str]]:
+    """UTF-8 files of the job within the size limits, and the paths left out."""
+    files: list[dict[str, str]] = []
+    left: list[str] = []
+    total = 0
+    tracked = git(root, "ls-files", "-z").stdout.split("\0")
+    for path in sorted(p for p in tracked if p and boundary.reason(p) is None):
+        data = (root / path).read_bytes() if (root / path).is_file() else b""
+        try:
+            text = data.decode()
+        except UnicodeDecodeError:
+            continue
+        if len(data) > MAX_FILE or total + len(data) > MAX_REQUEST:
+            left.append(path)
+            continue
+        files.append({"path": path, "content": text})
+        total += len(data)
+    return files, left
+
+
+def request_key(root: Path, job: Job, base: str) -> str:
+    """Stable for one job and one base commit, so a later run collects a queued answer."""
+    url = git(root, "remote", "get-url", "origin").stdout.strip().removesuffix(".git")
+    repo = "/".join(re.split(r"[/:]", url)[-2:])
+    return KEY_CHARS.sub("-", f"{repo}:{job.name}:{base[:12]}")[:200]
+
+
+def edits_of(answer: str) -> list[dict[str, Any]]:
+    """The edits of a provider answer, checked against `SCHEMA`."""
+    try:
+        data = json.loads(answer)
+    except json.JSONDecodeError as err:
+        raise Failure(f"the provider printed no JSON: {err}") from err
+    edits = data.get("edits") if isinstance(data, dict) and set(data) == {"edits"} else None
+    if not isinstance(edits, list):
+        raise Failure("the provider answer needs exactly one key `edits` with a list")
+    for edit in edits:
+        keys = set(edit) if isinstance(edit, dict) else set()
+        valid = isinstance(edit, dict) and isinstance(edit.get("path"), str) and (
+            (keys == {"path", "content"} and isinstance(edit["content"], str))
+            or (keys == {"path", "delete"} and edit["delete"] is True))
+        if not valid:
+            raise Failure(f"an edit of the provider does not match the schema: {json.dumps(edit)[:200]}")
+    return edits
+
+
+def apply_edits(root: Path, boundary: Boundary, edits: list[dict[str, Any]]) -> None:
+    """Write the edits; every path is checked before any file changes."""
+    problems = []
+    for edit in edits:
+        path = edit["path"]
+        parts = path.split("/")
+        if not path or path.startswith("/") or "\\" in path or any(p in ("", ".", "..", ".git") for p in parts):
+            problems.append(f"{path}: not a plain relative path")
+        elif reason := boundary.reason(path):
+            problems.append(f"{path}: {reason}")
+        elif (root / path).is_symlink():
+            problems.append(f"{path}: symbolic link")
+    if problems:
+        raise Failure("the provider answer changes files outside the limits of the job:\n" + "\n".join(problems))
+    for edit in edits:
+        file = root / edit["path"]
+        if edit.get("delete"):
+            file.unlink(missing_ok=True)
+        else:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(edit["content"])
+
+
+def provide(root: Path, job_name: str, local: bool) -> int:
+    """`start`, a request to the provider of `maintain_provider`, its edits, then `publish`."""
+    start(root, job_name, local)
+    base = git(root, "rev-parse", "HEAD").stdout.strip()
+    job = load_job(root, base, job_name)
+    command = provider_name(root, base)
+    executable = shutil.which(command)
+    if executable is None:
+        raise Failure(f"provider `{command}` is not on the PATH of this machine")
+    boundary = Boundary(root, job, base)
+    files, left = request_files(root, boundary)
+    for path in left:
+        print(f"left out of the request, over the size limit: {path}")
+    request = {"contract": CONTRACT, "job": job.name, "key": request_key(root, job, base), "system": SYSTEM,
+               "prompt": prompt_text(root, base, job), "files": files, "schema": SCHEMA}
+    with tempfile.TemporaryDirectory() as work:
+        try:
+            result = subprocess.run([executable], cwd=work, input=json.dumps(request), stdout=subprocess.PIPE,
+                                    text=True, errors="replace")
+        except OSError as err:
+            raise Failure(f"provider `{command}` cannot start: {err}") from err
+    if result.returncode == LATER:
+        print(f"provider `{command}` has no answer yet; run `mise run maintain -- provide {job_name}` again later")
+        return LATER
+    if result.returncode != 0:
+        raise Failure(f"provider `{command}` failed with code {result.returncode}")
+    if changed_paths(root):
+        raise Failure(f"the work tree changed while provider `{command}` ran; nothing is published")
+    apply_edits(root, boundary, edits_of(result.stdout))
+    return publish(root, job_name, local)
 
 
 def run_job(root: Path, job_name: str, local: bool, agent: list[str]) -> int:

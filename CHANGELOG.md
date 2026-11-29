@@ -3,6 +3,12 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- The answer `maintain_provider` (`none` or a command name; default `none`) and `mise run maintain -- provide <job>` implement the model provider contract of ADR 0039: the command on the `PATH` reads a JSON request with the job files and answers with whole-file edits; exit code `75` means no answer yet. `provide` applies only edits inside the paths of the job and runs `publish`. `.maintain/README.md` documents the contract.
+
 ## 0.13.0 — 2026-11-29
 
 ### Added

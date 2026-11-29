@@ -25,6 +25,30 @@ Jobs: `docs-drift`, `baseline-burndown`, `dead-code`. Every job ends in a pull r
 
 `mise run maintain -- start|publish|run <job> [--local]` is the contract all adapters share. `--local` stops after the commit: no push, no pull request.
 
+## Provider
+
+`mise run maintain -- provide <job> [--local]` sends the job to the model provider named by the answer `maintain_provider` and publishes its edits. A provider is a command on the `PATH` of the machine; it lives with its owner, not in this repository (ADR 0039).
+
+The provider reads one JSON object on stdin: `contract` (`1`), `job`, `key`, `system`, `prompt`, `files` (a list of `path` and `content`) and `schema`. It writes one JSON object on stdout that matches `schema`: `{"edits": [{"path": "...", "content": "..."}, {"path": "...", "delete": true}]}`. An edit holds the whole new content of the file.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | The answer is on stdout |
+| `75` | No answer yet; a later run sends the same `key` |
+| other | Error |
+
+The provider runs in an empty temporary folder and never touches the repository, git or GitHub. `provide` applies only edits inside the paths of the job, then runs `publish`. Files over 100 kB, or over 1 MB in total, are left out of the request and listed.
+
+A minimal provider in Python:
+
+```python
+#!/usr/bin/env python3
+import json, sys
+request = json.load(sys.stdin)
+answer = call_model(request["system"], request["prompt"], request["files"], request["schema"])
+print(json.dumps(answer))
+```
+
 ## Own adapter
 
 Create `.maintain/<adapter>/` with a `README.md` that states what the folder holds and how to run it, and an executable `run` that calls `mise run maintain -- run <job>`. Record the folder name as the answer `maintain_adapter` in `.repo.yaml`, changed as `AGENTS.md` prescribes.
