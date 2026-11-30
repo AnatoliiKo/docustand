@@ -469,6 +469,35 @@ def test_pr_body_claude_link_fails():
     assert "claude.ai" in out
 
 
+@pytest.mark.parametrize("line, found", [
+    ("Codex task: https://chatgpt.com/codex/tasks/task_e_1", "chatgpt.com"),
+    ("https://chat.openai.com/share/x", "chat.openai.com"),
+    ("https://gemini.google.com/app/x", "gemini.google.com"),
+])
+def test_pr_body_ai_session_link_fails(line, found):
+    code, out = body(f"## What\n\n{line}\n")
+
+    assert code == 1
+    assert f"link to {found}" in out
+
+
+@pytest.mark.parametrize("line", [
+    "Co-authored-by: Codex <noreply@openai.com>",
+    "Co-Authored-By: Claude <noreply@anthropic.com>",
+    "co-authored-by: Copilot <copilot@github.com>",
+])
+def test_pr_body_ai_co_author_fails(line):
+    code, out = body(f"## What\n\n- add the check\n\n{line}\n")
+
+    assert code == 1
+    assert "Co-authored-by line of an AI tool" in out
+
+
+def test_pr_body_names_ai_tools_in_text_passes():
+    text = "## What\n\n- add the guard hooks for Codex and Claude Code\n\nCo-authored-by: Ann Lee <ann@example.com>\n"
+    assert body(text)[0] == 0
+
+
 def test_pr_body_clean_passes():
     assert body("## What\n\n- add the check\n\n## Why\n\nBecause.\n")[0] == 0
 

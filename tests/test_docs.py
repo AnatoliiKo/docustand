@@ -17,8 +17,8 @@ SECTIONS = [
     "Before a PR", "Review checklist", "Comments", "Use existing solutions first",
 ]
 NO_TRAILERS = (
-    'Commit messages and PR descriptions contain no Co-Authored-By, '
-    'Claude-Session or "Generated with" lines.'
+    'Commit messages and PR descriptions credit no AI tool: no Co-Authored-By trailer of an AI tool, '
+    'no links to AI chat sessions and no "Generated with" lines.'
 )
 SCHEDULE_NOTE = "disables scheduled workflows after 60 days without activity"
 ENABLE_CMD = "gh workflow enable standard-report.yml"

@@ -301,25 +301,39 @@ def test_commit_msg_rejects_claude_trailer(project):
     result = commit(project, "feat: add module\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
 
     assert result.returncode != 0
-    assert "trailer-no-claude" in result.stdout + result.stderr
+    assert "trailer-no-ai" in result.stdout + result.stderr
 
 
 @pytest.mark.parametrize("trailer", [
     "Reviewed-by: Claude",
     "co-authored-by: Bot <noreply@anthropic.com>",
+    "Co-authored-by: Codex <noreply@openai.com>",
+    "Co-authored-by: Copilot <175728472+Copilot@users.noreply.github.com>",
+    "Co-authored-by: Cursor Agent <cursoragent@cursor.com>",
+    "Co-authored-by: gemini-code-assist[bot] <bot@example.com>",
+    "Co-authored-by: aider (gpt-4o) <noreply@aider.chat>",
+    "Assisted-by: ChatGPT",
+    "Co-authored-by: Devin AI <devin-ai-integration[bot]@users.noreply.github.com>",
+    "Co-authored-by: Windsurf <noreply@codeium.com>",
 ])
-def test_commit_msg_rejects_any_claude_trailer(project, trailer):
+def test_commit_msg_rejects_any_ai_trailer(project, trailer):
     result = commit(project, f"feat: add module\n\n{trailer}")
 
     assert result.returncode != 0
-    assert "trailer-no-claude" in result.stdout + result.stderr
+    assert "trailer-no-ai" in result.stdout + result.stderr
 
 
 def test_commit_msg_rejects_session_trailer(project):
     result = commit(project, "feat: add module\n\nClaude-Session: https://claude.ai/code/session_x")
 
     assert result.returncode != 0
-    assert "trailer-no-claude" in result.stdout + result.stderr
+    assert "trailer-no-ai" in result.stdout + result.stderr
+
+
+def test_commit_msg_accepts_human_co_author(project):
+    result = commit(project, "feat: add module\n\nCo-authored-by: Ann Lee <ann@example.com>")
+
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_commit_msg_rejects_generated_with_line(project):

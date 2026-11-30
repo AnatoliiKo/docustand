@@ -1,10 +1,12 @@
-"""Tests for the guard hooks and .claude/settings.json of the template."""
+"""Tests for the guard hooks, .claude/settings.json and .codex/config.toml of the template."""
 
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -16,7 +18,7 @@ PR_MSG = 'Run the "Before a PR" steps from AGENTS.md and mise run pr-ready first
 
 PROTECTED = [
     ".repo.yaml", ".github/renovate.json", "mise.toml", ".mise/conf.d/**",
-    ".github/workflows/**", ".claude/settings.json", ".claude/hooks/**",
+    ".github/workflows/**", ".claude/settings.json", ".claude/hooks/**", ".codex/**",
     ".mise/tasks/**", ".mise/data/**", ".mise/lib/**", ".github/repo.schema.json", ".baselines/**", ".config/**",
     ".maintain/**", ".mise/**", "mise*.toml", ".mise*.toml", "hk.*", ".hkrc.pkl",
 ]
@@ -26,12 +28,12 @@ TYPESCRIPT_PROTECTED = [
 ]
 
 
-def run_hook(name, command, cwd=None, env=None, tool="Bash", raw=None):
+def run_hook(name, command, cwd=None, env=None, tool="Bash", raw=None, args=()):
     payload = raw if raw is not None else json.dumps(
         {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(cwd or os.getcwd())}
     )
     return subprocess.run(
-        [sys.executable, str(HOOKS / f"{name}.py")], input=payload,
+        [sys.executable, str(HOOKS / f"{name}.py"), *args], input=payload,
         capture_output=True, text=True, env=env,
     )
 
@@ -417,6 +419,66 @@ def test_no_ask_without_settings(tmp_path):
     assert decision(bash_in(tmp_path, "echo x > .repo.yaml")) is None
 
 
+def test_no_ask_flag_blocks_protected_write(project):
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project)}
+    r = run_hook("guard_bash", "echo x > .repo.yaml", cwd=project, env=env, args=["--no-ask"])
+
+    assert r.returncode == 2 and not r.stdout.strip()
+    assert ".repo.yaml" in r.stderr and "cannot ask the owner" in r.stderr
+
+
+def test_no_ask_flag_allows_other_writes(project):
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project)}
+    assert run_hook("guard_bash", "echo x > notes.txt", cwd=project, env=env, args=["--no-ask"]).returncode == 0
+
+
+# --- guard_patch (Codex apply_patch) ------------------------------------------
+
+def patch_in(project, patch, cwd=None):
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project)}
+    return run_hook("guard_patch", patch, cwd=cwd or project, env=env, tool="apply_patch")
+
+
+def _patch(*headers):
+    return "*** Begin Patch\n" + "".join(f"*** {h}\n+x\n" for h in headers) + "*** End Patch"
+
+
+@pytest.mark.parametrize("header", [
+    "Update File: .repo.yaml",
+    "Add File: .mise/tasks/check-new",
+    "Delete File: .config/hk.pkl",
+    "Add File: .MISE/tasks/x",
+])
+def test_patch_blocks_protected_edit(project, header):
+    r = patch_in(project, _patch("Add File: notes.txt", header))
+
+    assert r.returncode == 2, header
+    assert header.split(": ", 1)[1] in r.stderr
+
+
+def test_patch_blocks_move_to_protected_path(project):
+    r = patch_in(project, "*** Begin Patch\n*** Update File: x.txt\n*** Move to: .repo.yaml\n*** End Patch")
+    assert r.returncode == 2 and ".repo.yaml" in r.stderr
+
+
+def test_patch_resolves_paths_from_cwd(project):
+    assert patch_in(project, _patch("Update File: ../.repo.yaml"), cwd=project / "sub").returncode == 2
+    assert patch_in(project, _patch(f"Update File: {project}/.repo.yaml")).returncode == 2
+    assert patch_in(project, _patch("Update File: .repo.yaml"), cwd=project / "sub").returncode == 0
+
+
+@pytest.mark.parametrize("header", ["Add File: notes.txt", "Update File: src/.repo.yaml.md", "Update File: ../outside"])
+def test_patch_allows_other_edits(project, header):
+    assert patch_in(project, _patch(header)).returncode == 0, header
+
+
+def test_patch_ignores_other_tools(project):
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project)}
+    r = run_hook("guard_patch", _patch("Update File: .repo.yaml"), cwd=project, env=env, tool="Bash")
+    assert r.returncode == 0
+    assert run_hook("guard_patch", "", raw="not json").returncode == 0
+
+
 # --- guard_pr_create ----------------------------------------------------------
 
 def _standard(path: Path) -> Path:
@@ -747,7 +809,46 @@ def test_settings_hooks_and_plugins(render, tmp_path):
 
 def test_hooks_rendered_executable_and_clean(render, tmp_path):
     dest = render(tmp_path, project_name="demo")
-    for name in ("guard_bash", "guard_pr_create", "guard_pr_merge"):
+    for name in ("guard_bash", "guard_patch", "guard_pr_create", "guard_pr_merge"):
         path = dest / ".claude" / "hooks" / f"{name}.py"
         assert path.stat().st_mode & stat.S_IXUSR, name
         assert "docustand" not in path.read_text()
+
+
+# --- .codex/config.toml -------------------------------------------------------
+
+def _codex_hooks(project):
+    return tomllib.loads((project / ".codex" / "config.toml").read_text())["hooks"]["PreToolUse"]
+
+
+def test_codex_config_runs_the_guard_hooks(render, tmp_path):
+    groups = {g["matcher"]: [h["command"] for h in g["hooks"]] for g in _codex_hooks(render(tmp_path, project_name="demo"))}
+    root = 'python3 "$(git rev-parse --show-toplevel)/.claude/hooks/'
+
+    assert groups["Bash"] == [f"{root}guard_bash.py\" --no-ask", f'{root}guard_pr_create.py"', f'{root}guard_pr_merge.py"']
+    assert groups["apply_patch"] == [f'{root}guard_patch.py"']
+
+
+def test_codex_config_denies_github_mcp_writes(render, tmp_path):
+    group = next(g for g in _codex_hooks(render(tmp_path, project_name="demo")) if g["matcher"].startswith("^mcp__"))
+    matcher = re.compile(group["matcher"])
+    for prefix in ("mcp__github__", "mcp__plugin_github_github__"):
+        for tool in ("merge_pull_request", "push_files", "create_or_update_file"):
+            assert matcher.search(prefix + tool)
+    assert not matcher.search("mcp__github__get_pull_request")
+    result = subprocess.run(["sh", "-c", group["hooks"][0]["command"]], capture_output=True, text=True)
+    assert result.returncode == 2 and result.stderr.strip()
+
+
+def test_codex_hooks_run_from_a_subdirectory(render, tmp_path):
+    dest = render(tmp_path, project_name="demo")
+    init_git_repo(dest)
+    (dest / "sub").mkdir()
+    command = _codex_hooks(dest)[0]["hooks"][0]["command"]
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "echo x > ../.repo.yaml"},
+                          "cwd": str(dest / "sub"), "turn_id": "t"})
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+
+    result = subprocess.run(["sh", "-c", command], cwd=dest / "sub", input=payload, capture_output=True, text=True, env=env)
+
+    assert result.returncode == 2 and ".repo.yaml" in result.stderr

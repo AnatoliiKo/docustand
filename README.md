@@ -64,7 +64,7 @@ A push of a commit from a merged pull request whose `check` run passed runs only
 Files owned by the standard are the paths with an `ask` rule in `.claude/settings.json`:
 
 - `.mise/conf.d/standard.toml`, `.config/hk.pkl`, `.mise/tasks/*`, `.mise/data/*`
-- `.claude/settings.json`, `.claude/hooks/*`
+- `.claude/settings.json`, `.claude/hooks/*`, `.codex/config.toml`
 - `.github/workflows/standard-*.yml`, `.github/repo.schema.json`
 - `.repo.yaml`, `.github/renovate.json`
 - `.config/commitlint.config.mjs`, `.config/typos.toml`, `.config/rumdl.toml`, `.config/lychee.toml`, and `.tflint.hcl` with the Terraform stack
@@ -144,6 +144,7 @@ The repository keeps standard tools only: mise, hk, GitHub Actions, linters, REA
 |---|---|
 | mise | Installs Copier, hk and stack tools. `repo-init` stops and prints the install command if mise is missing |
 | Trusted folder | Claude Code loads the plugin from `.claude/settings.json` only after the folder is trusted; without that file, see [Install](#install) |
+| Codex hooks | Codex runs the hooks of `.codex/config.toml` in a trusted project after `/hooks` trusts them, once per checkout; the commit attribution of Codex is an account setting, and commitlint rejects its trailer |
 | superpowers | External Claude Code plugin. `AGENTS.md` redirects its output (plans, specifications) to `docs/temp/` |
 | Git and GitHub | Copier reads the template from `gh:AnatoliiKo/docustand` without a token |
 

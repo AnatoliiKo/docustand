@@ -32,6 +32,14 @@
 - Next: 3 pull requests of `cinema-ops` through `pr-ready`, each with a row in `docs/pilot-log.md`.
 - Refs: ADR 0029, ADR 0041.
 
+### Add the guard layer for Codex and block AI attribution
+
+- Goal: Codex in a repository of the standard meets the same early guards as Claude Code, and no commit or PR names an AI tool.
+- Done when: the template renders `.codex/config.toml` whose `PreToolUse` hooks block `git commit --no-verify`, writes to protected paths and edits of them through `apply_patch` in a `codex exec` run; commitlint rejects `Co-authored-by: Codex <noreply@openai.com>` and the trailers of 8 other AI tools; `check-pr-body` rejects links to AI chat sessions.
+- Stopped at: in a `codex exec` run of Codex 0.172.0 on a rendered project on 2026-11-30 the hooks blocked `git commit --no-verify`, a write to `mise.toml` and `apply_patch` edits of `.repo.yaml` and `.codex/`; commitlint and `check-pr-body` reject the attribution of 10 AI tools in tests.
+- Next: release the template; trust the hooks with `/hooks` in `cinema-ops` after its update.
+- Refs: ADR 0002, ADR 0028.
+
 ## Backlog
 
 - Add a triage task that sorts every finding of a new project into tool fixes, baseline entries, code errors and owner decisions — onboarding takes days because nothing sorts the findings; test it on `manifold`.
