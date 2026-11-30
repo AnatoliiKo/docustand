@@ -148,7 +148,7 @@ def test_reviewer_returns_done_when_table():
 
 def test_pr_ready_updates_task_after_yes():
     text = (REPO_ROOT / "skills" / "pr-ready" / "SKILL.md").read_text()
-    step = text[text.index("Update the task from the `Done when` table"):text.index("mise run pr-ready`: it runs")]
+    step = text[text.index("Update the task from both tables"):text.index("mise run pr-ready`: it runs")]
     for fact in ("docs/tasks.md", "owner's yes", "docs(tasks):", "`Goal` and `Done when` change only on the owner's words"):
         assert fact in step, fact
 

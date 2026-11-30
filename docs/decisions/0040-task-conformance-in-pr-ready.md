@@ -29,4 +29,4 @@ Status: accepted
 
 - The change is in the plugin; the template and `AGENTS.md` of projects stay the same.
 - A detached repository loses the table together with the plugin.
-- A `met` verdict without evidence can delete a task early; the owner's yes and the rejected verdicts in `docs/pilot-log.md` limit it.
+- A `met` verdict without evidence can delete a task early; the owner's yes limits it, and the acceptance on `cinema-ops` counts rejected `met` verdicts in `docs/pilot-log.md` of docustand.

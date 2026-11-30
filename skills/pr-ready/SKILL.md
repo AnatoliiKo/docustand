@@ -32,7 +32,7 @@ Temporary files go to `docs/temp/pr-review/`; it is ignored by git.
 
 5. Run the agent `docustand:reviewer` with the project root, both paths and the task heading from `docs/tasks.md` or the ADR of the branch.
 6. Show both tables to the owner. Fix the blocking findings with tests and commit; the owner chooses which recommendations to take. After fixes, repeat steps 3–5 once.
-7. Update the task from the `Done when` table of the reviewer: draft the edit of `docs/tasks.md` and show it to the owner.
+7. Update the task from both tables of the reviewer: draft the edit of `docs/tasks.md` and show it to the owner.
 
    | Table | Edit |
    |---|---|
