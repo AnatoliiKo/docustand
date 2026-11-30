@@ -26,7 +26,7 @@
 Maintenance jobs, when `maintain_adapter` is not `none` (ADR 0043):
 
 1. An adapter in `.maintain/<adapter>/` calls `mise run maintain -- run <job>`; `start` creates `maintain/<job>` from the fresh default branch.
-2. The agent command reads the instruction of `.maintain/jobs/<job>.md` on stdin and edits files. `provide <job>` instead sends the instruction, the job files, the files they name and the tracked paths to the OpenAI-compatible API of the runner and applies its whole-file edits inside the job paths.
+2. The agent command reads the instruction of `.maintain/jobs/<job>.md` on stdin and edits files. `provide <job>` instead sends the instruction, the job files, the files they name and the tracked paths to the OpenAI-compatible API of the runner and applies its whole-file edits inside the job paths. A stored answer of the same request replaces a new request (ADR 0044).
 3. `publish` reads the job limits and the protected paths from the base commit, checks every changed path before it runs any code of the tree, runs `mise run check` and commits through the hooks.
 4. `publish` pushes only `maintain/<job>` and opens a pull request; the owner merges it.
 

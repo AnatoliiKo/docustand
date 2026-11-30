@@ -278,3 +278,83 @@ def test_provide_takes_no_agent_command(provided):
 
     assert result.returncode == 1
     assert "usage" in result.stderr
+
+
+def fresh_checkout(w) -> None:
+    """The state of a new run of the workflow: a clean tree on `main`, `.git` kept."""
+    w.git("checkout", "-q", "-f", "main")
+    w.git("clean", "-qfd")
+    (w.stub / "mise-fail").unlink(missing_ok=True)
+
+
+def failed_once(w, api) -> str:
+    """A run whose check fails after a valid answer; returns the new content of `DOC`."""
+    new = (w.root / DOC).read_text() + "\nOne more fact.\n"
+    api.answer([{"path": DOC, "content": new, "delete": False}])
+    (w.stub / "mise-fail").write_text("")
+    result = provide(w)
+    assert result.returncode == 1, out(result)
+    assert len(api.requests) == 1
+    fresh_checkout(w)
+    return new
+
+
+def test_provide_takes_the_stored_answer_after_a_failed_check(provided, api):
+    w = provided
+    new = failed_once(w, api)
+    api.answer(content="not json")
+
+    result = provide(w)
+
+    assert result.returncode == 0, out(result)
+    assert len(api.requests) == 1
+    assert "the API is not asked again" in result.stdout
+    assert commits(w) == 1 and (w.root / DOC).read_text() == new
+
+
+def test_provide_asks_again_for_another_base(provided, api):
+    w = provided
+    failed_once(w, api)
+    w.write("docs/new.md", "# New\n")
+    w.commit_base("docs: add new")
+
+    result = provide(w)
+
+    assert result.returncode == 0, out(result)
+    assert len(api.requests) == 2
+
+
+def test_provide_asks_again_for_another_model(provided, api, monkeypatch):
+    w = provided
+    failed_once(w, api)
+    monkeypatch.setenv("MAINTAIN_MODEL", "another-model")
+
+    result = provide(w)
+
+    assert result.returncode == 0, out(result)
+    assert len(api.requests) == 2 and api.body()["model"] == "another-model"
+
+
+def test_provide_asks_again_after_an_answer_outside_the_schema(provided, api):
+    w = provided
+    api.answer(content=json.dumps({"edits": {}}))
+    assert provide(w).returncode == 1
+    fresh_checkout(w)
+    api.answer([])
+
+    result = provide(w)
+
+    assert result.returncode == 0, out(result)
+    assert len(api.requests) == 2
+
+
+def test_provide_asks_again_when_the_stored_answer_is_broken(provided, api):
+    w = provided
+    failed_once(w, api)
+    path = w.git("rev-parse", "--git-path", "maintain-answer-" + JOB + ".json").strip()
+    (w.root / path).write_text("{")
+
+    result = provide(w)
+
+    assert result.returncode == 0, out(result)
+    assert len(api.requests) == 2

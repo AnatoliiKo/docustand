@@ -103,3 +103,19 @@ def test_copier_rejects_a_provider_without_an_adapter(render, tmp_path):
 
     assert result.returncode != 0
     assert "maintain_provider needs maintain_adapter" in result.stdout + result.stderr
+
+
+def test_cache_keeps_the_answer_around_the_run_step(render, tmp_path):
+    dest = render(tmp_path, project_name="demo", **PROVIDER)
+
+    names = [s.get("uses", "").split("@")[0] or s.get("name") for s in steps(dest)]
+    restore, run, save = (names.index(n) for n in ("actions/cache/restore", maintain_step(dest)["name"],
+                                                   "actions/cache/save"))
+    assert restore < run < save
+    restored, saved = steps(dest)[restore], steps(dest)[save]
+    path = ".git/maintain-answer-${{ matrix.job }}.json"
+    assert restored["with"]["path"] == saved["with"]["path"] == path
+    assert saved["if"] == "always()"
+    assert saved["with"]["key"] == restored["with"]["key"]
+    assert saved["with"]["key"].startswith(restored["with"]["restore-keys"])
+    assert "${{ github.run_id }}" in saved["with"]["key"]
