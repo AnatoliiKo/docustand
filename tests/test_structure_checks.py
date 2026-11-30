@@ -507,6 +507,9 @@ def test_gitignore_tracked_follows_answers():
 
     assert ".github/workflows/standard-report.yml" in script.tracked({})
     assert ".github/workflows/standard-report.yml" not in script.tracked({"report_schedule": "off"})
+    assert ".github/workflows/standard-maintain.yml" not in script.tracked({"maintain_adapter": "manual"})
+    assert ".github/workflows/standard-maintain.yml" in script.tracked(
+        {"maintain_adapter": "manual", "maintain_provider": "manifold-maintain"})
     assert "docs/operations.md" in script.tracked({"deployed": True})
     assert ".tflint.hcl" in script.tracked({"stack": ["terraform"]})
     assert ".config/knip.json" not in script.tracked({"stack": ["terraform"]})

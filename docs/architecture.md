@@ -30,6 +30,8 @@ Maintenance jobs, when `maintain_adapter` is not `none` (ADR 0039):
 3. `publish` reads the job limits and the protected paths from the base commit, checks every changed path before it runs any code of the tree, runs `mise run check` and commits through the hooks.
 4. `publish` pushes only `maintain/<job>` and opens a pull request; the owner merges it.
 
+With a provider, `standard-maintain.yml` runs `provide` on the runner by hand or by `maintain_schedule`; the report GitHub App opens the pull request, and the runner holds the credentials of the provider (ADR 0040).
+
 The scheduled `standard-report` workflow of a project reads the repository and opens or updates the `report` pull request through the report GitHub App; the app bot signs the commit, and a run without findings closes the open pull request.
 
 ## External services
