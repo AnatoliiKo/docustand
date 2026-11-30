@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 WORKFLOW = ".github/workflows/standard-maintain.yml"
-PROVIDER = {"maintain_adapter": "manual", "maintain_provider": "manifold-maintain"}
+PROVIDER = {"maintain_adapter": "manual", "maintain_provider": "openai"}
 
 
 def workflow(dest) -> dict:
@@ -37,7 +37,8 @@ def test_workflow_runs_a_chosen_job_by_hand(render, tmp_path):
     assert on["workflow_dispatch"]["inputs"]["job"]["options"] == ["docs-drift", "baseline-burndown", "dead-code"]
     assert data["permissions"] == {"contents": "read"}
     assert data["jobs"]["maintain"]["strategy"]["max-parallel"] == 1
-    assert "manifold-maintain" in (dest / WORKFLOW).read_text().splitlines()[1]
+    assert data["jobs"]["maintain"]["timeout-minutes"] == 90
+    assert "MAINTAIN_API_URL" in (dest / WORKFLOW).read_text().splitlines()[1]
 
 
 @pytest.mark.parametrize("schedule, cron", [("weekly", "41 3 * * 2"), ("monthly", "41 3 1 * *")])
@@ -76,8 +77,8 @@ def test_self_hosted_runner_and_typescript_heap(render, tmp_path):
     assert maintain_step(dest)["env"]["NODE_OPTIONS"] == "--max-old-space-size=4096"
 
 
-@pytest.mark.parametrize("code, expected, notice", [(0, 0, False), (75, 0, True), (3, 3, False)])
-def test_run_step_turns_no_answer_yet_into_success(render, tmp_path, code, expected, notice):
+@pytest.mark.parametrize("code", [0, 3])
+def test_run_step_sets_the_bot_and_passes_the_code_of_provide(render, tmp_path, code):
     dest = render(tmp_path, project_name="demo", **PROVIDER)
     stub = tmp_path / "bin"
     stub.mkdir()
@@ -90,8 +91,7 @@ def test_run_step_turns_no_answer_yet_into_success(render, tmp_path, code, expec
     result = subprocess.run(["bash", "-e", "-c", maintain_step(dest)["run"]], capture_output=True, text=True,
                             env={"PATH": f"{stub}:/usr/bin:/bin", "APP_SLUG": "repo-bot", "JOB": "docs-drift"})
 
-    assert result.returncode == expected, result.stdout + result.stderr
-    assert ("::notice::" in result.stdout) is notice
+    assert result.returncode == code, result.stdout + result.stderr
     log = (tmp_path / "log").read_text()
     assert "mise run maintain -- provide docs-drift" in log
     assert "git config user.email 42+repo-bot[bot]@users.noreply.github.com" in log
@@ -99,7 +99,7 @@ def test_run_step_turns_no_answer_yet_into_success(render, tmp_path, code, expec
 
 
 def test_copier_rejects_a_provider_without_an_adapter(render, tmp_path):
-    result = render(tmp_path, check=False, project_name="demo", maintain_provider="manifold-maintain")
+    result = render(tmp_path, check=False, project_name="demo", maintain_provider="openai")
 
     assert result.returncode != 0
     assert "maintain_provider needs maintain_adapter" in result.stdout + result.stderr

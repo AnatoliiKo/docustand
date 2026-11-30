@@ -19,10 +19,10 @@
 ### Add the maintenance agent contract
 
 - Goal: a project runs scheduled maintenance jobs through a model provider that the owner picks per project; without a provider every other part of the standard works.
-- Done when: `.repo.yaml` accepts `maintain_adapter` and `maintain_schedule` with `none` and `off` as defaults; the `manual` adapter and a provider named by `maintain_provider` on the runner `vm-docker` run `docs-drift` and `baseline-burndown` on `cinema-ops` and open a PR; the adapter folder holds a `README` with the run command.
-- Stopped at: the adapter `manual` ran on `cinema-ops` on 2026-11-28: `docs-drift` opened PR 146, `baseline-burndown` ended without changes, see `docs/pilot-log.md`. The template takes the answer `maintain_provider` and runs a job through it with `mise run maintain -- provide <job>` (ADR 0039). The runner `vm-docker` of `cinema-ops` reaches the Manifold gateway and has the provider command `manifold-maintain` since 2026-11-30.
-- Next: release `standard-maintain.yml`, set `maintain_provider: manifold-maintain` in `cinema-ops` and run `docs-drift` and `baseline-burndown` by hand; then `maintain_schedule: weekly`.
-- Refs: ADR 0027, ADR 0035, ADR 0039, ADR 0040, PR 24, `cinema-ops` PR 145 and PR 146.
+- Done when: `.repo.yaml` accepts `maintain_adapter` and `maintain_schedule` with `none` and `off` as defaults; the `manual` adapter and the provider `openai` on the runner `vm-docker` run `docs-drift` and `baseline-burndown` on `cinema-ops` and open a PR; the adapter folder holds a `README` with the run command.
+- Stopped at: the adapter `manual` ran on `cinema-ops` on 2026-11-28: `docs-drift` opened PR 146, `baseline-burndown` ended without changes, see `docs/pilot-log.md`. `cinema-ops` runs `standard-maintain.yml` on `vm-docker` since 2026-11-30; its first `docs-drift` through a provider command got only the 6 documents of the job and answered with no edits, so `provide` moves to an OpenAI-compatible API with read-only context (ADR 0043).
+- Next: release the OpenAI-compatible `provide`, move `cinema-ops` to `maintain_provider: openai`, set the `MAINTAIN_*` variables of the runner and run `docs-drift` and `baseline-burndown` by hand; then `maintain_schedule: weekly`.
+- Refs: ADR 0027, ADR 0035, ADR 0043, PR 24, `cinema-ops` PR 145 and PR 146.
 
 ### Add the `Done when` table to `reviewer` and the task update to `pr-ready`
 

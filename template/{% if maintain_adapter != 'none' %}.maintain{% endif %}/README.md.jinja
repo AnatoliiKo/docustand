@@ -27,32 +27,15 @@ Jobs: `docs-drift`, `baseline-burndown`, `dead-code`. Every job ends in a pull r
 
 ## Provider
 
-`mise run maintain -- provide <job> [--local]` sends the job to the model provider named by the answer `maintain_provider` and publishes its edits. A provider is a command on the `PATH` of the machine; it lives with its owner, not in this repository (ADR 0039).
+`mise run maintain -- provide <job> [--local]` sends the job to an OpenAI-compatible API when the answer `maintain_provider` is `openai`, applies the edits of its answer and runs `publish` (ADR 0043).
 
-The provider reads one JSON object on stdin: `contract` (`1`), `job`, `key`, `system`, `prompt`, `files` (a list of `path` and `content`) and `schema`. It writes one JSON object on stdout that matches `schema`: `{"edits": [{"path": "...", "content": "..."}, {"path": "...", "delete": true}]}`. An edit holds the whole new content of the file.
+The environment of the machine holds the API: `MAINTAIN_API_URL` (the base URL, such as `https://api.openai.com/v1`), `MAINTAIN_API_KEY` and `MAINTAIN_MODEL`. Any service with Chat Completions and a JSON Schema of the answer fits.
 
-| Exit code | Meaning |
-|---|---|
-| `0` | The answer is on stdout |
-| `75` | No answer yet; a later run sends the same `key` |
-| other | Error |
-
-The provider runs in an empty temporary folder and never touches the repository, git or GitHub. `provide` applies only edits inside the paths of the job, then runs `publish`. Files over 100 kB, or over 1 MB in total, are left out of the request and listed.
-
+The request holds the instruction, the files of the job, read-only context and the list of tracked paths. Context is the tracked files that the files of the job name in backticks; a named folder stands for its files. Files over 100 kB, or over 1 MB in total, are left out and listed. The answer is a list of edits: a path with the whole new content, or a deletion. `provide` applies only edits inside the paths of the job.
 {%- if maintain_provider != 'none' %}
 
-`.github/workflows/standard-maintain.yml` runs `provide` on the runner: by hand for one job, and for every job by the schedule of the answer `maintain_schedule`. The GitHub App of the secrets `REPORT_APP_CLIENT_ID` and `REPORT_APP_PRIVATE_KEY` pushes the branch and opens the pull request, so CI runs on it. The workflow passes no credentials to the provider: the runner holds them (ADR 0040). A run whose provider has no answer yet ends green with a notice.
+`.github/workflows/standard-maintain.yml` runs `provide` on the runner: by hand for one job, and for every job by the schedule of the answer `maintain_schedule`. The GitHub App of the secrets `REPORT_APP_CLIENT_ID` and `REPORT_APP_PRIVATE_KEY` pushes the branch and opens the pull request, so CI runs on it. The workflow passes no credentials: the runner holds the variables of the API.
 {%- endif %}
-
-A minimal provider in Python:
-
-```python
-#!/usr/bin/env python3
-import json, sys
-request = json.load(sys.stdin)
-answer = call_model(request["system"], request["prompt"], request["files"], request["schema"])
-print(json.dumps(answer))
-```
 
 ## Own adapter
 

@@ -3,6 +3,13 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- `provide` sends the job to an OpenAI-compatible API instead of a provider command, see ADR 0043: `maintain_provider` is `none` or `openai`, and the runner holds `MAINTAIN_API_URL`, `MAINTAIN_API_KEY` and `MAINTAIN_MODEL`. The request adds read-only context, the tracked files that the files of the job name in backticks, and the list of tracked paths. The answer schema is strict: each edit has `path`, `content` and `delete`. The `maintain` task depends on `openai` 3.60.0.
+- `standard-maintain.yml` waits up to 90 min for the answer; exit code `75` no longer exists. A project with `maintain_provider` set to a command name moves to `openai` with `copier update -a .repo.yaml --defaults --data maintain_provider=openai`.
+
 ## 0.15.0 — 2026-11-30
 
 ### Added

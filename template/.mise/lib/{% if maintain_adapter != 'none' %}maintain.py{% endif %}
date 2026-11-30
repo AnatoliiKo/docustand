@@ -5,9 +5,7 @@ The manifest, the protected paths and the answers come from the base commit, nev
 import json
 import os
 import re
-import shutil
 import subprocess
-import tempfile
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -508,17 +506,18 @@ def publish(root: Path, job_name: str, local: bool) -> int:
     return deliver(root, job, base, local)
 
 
-# ADR 0039
-CONTRACT = 1
-LATER = 75
+# ADR 0043
 MAX_FILE = 100_000
 MAX_REQUEST = 1_000_000
-PROVIDER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+TIMEOUT = 3600
 KEY_CHARS = re.compile(r"[^A-Za-z0-9._:-]")
-SYSTEM = ("You maintain a repository. Follow the instruction of the job. Change only the files the request "
-          "holds or new files inside the allowed paths. Answer with JSON that matches the schema: every edit "
-          "gives the whole new content of a file, or deletes it. Answer with an empty list when nothing needs "
-          "a change.")
+QUOTED = re.compile(r"`([^`\s]+)`")
+SETTINGS_ENV = ("MAINTAIN_API_URL", "MAINTAIN_API_KEY", "MAINTAIN_MODEL")
+SYSTEM = ("You maintain a repository. Follow the instruction of the job. Change only the files of the job or "
+          "new files inside the allowed paths; the context and the tracked paths are for reading. Answer with JSON "
+          "that matches the schema: an edit gives the whole new content of a file with `delete` false, or "
+          "`content` null with `delete` true. Answer with an empty list when nothing needs a change.")
+# Every property required and no `oneOf`: the strict mode of OpenAI-compatible APIs accepts this form.
 SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
@@ -526,70 +525,135 @@ SCHEMA: dict[str, Any] = {
     "properties": {"edits": {"type": "array", "items": {
         "type": "object",
         "additionalProperties": False,
-        "required": ["path"],
-        "properties": {"path": {"type": "string"}, "content": {"type": "string"}, "delete": {"const": True}},
-        "oneOf": [{"required": ["content"]}, {"required": ["delete"]}],
+        "required": ["path", "content", "delete"],
+        "properties": {"path": {"type": "string"}, "content": {"type": ["string", "null"]},
+                       "delete": {"type": "boolean"}},
     }}},
 }
 
 
-def provider_name(root: Path, ref: str) -> str:
-    """The command of `maintain_provider` at `ref`; a provider of the tree never runs."""
+def provider_of(root: Path, ref: str) -> str:
+    """The answer `maintain_provider` at `ref`; a provider of the tree never runs."""
     try:
         answers = yaml.safe_load(show(root, ref, ANSWERS) or "") or {}
     except yaml.YAMLError as err:
         raise Failure(f"{ANSWERS} is invalid at {ref}: {err}") from err
     name = answers.get("maintain_provider", "none") if isinstance(answers, dict) else "none"
-    if not isinstance(name, str) or name == "none":
+    if name == "none":
         raise Failure("no provider: the answer `maintain_provider` is `none`")
-    if not PROVIDER_NAME.match(name):
-        raise Failure(f"`maintain_provider` is not a command name: {name}")
+    if name != "openai":
+        raise Failure(f"`maintain_provider` is not supported: {name}")
     return name
 
 
-def request_files(root: Path, boundary: Boundary) -> tuple[list[dict[str, str]], list[str]]:
-    """UTF-8 files of the job within the size limits, and the paths left out."""
-    files: list[dict[str, str]] = []
-    left: list[str] = []
-    total = 0
-    tracked = git(root, "ls-files", "-z").stdout.split("\0")
-    for path in sorted(p for p in tracked if p and boundary.reason(p) is None):
-        data = (root / path).read_bytes() if (root / path).is_file() else b""
-        try:
-            text = data.decode()
-        except UnicodeDecodeError:
-            continue
-        if len(data) > MAX_FILE or total + len(data) > MAX_REQUEST:
-            left.append(path)
-            continue
-        files.append({"path": path, "content": text})
-        total += len(data)
-    return files, left
+def api_settings() -> dict[str, str]:
+    """URL, key and model of the API from the environment of the runner."""
+    settings = {name: os.environ.get(name, "") for name in SETTINGS_ENV}
+    for name, value in settings.items():
+        if not value:
+            raise Failure(f"{name} is not set; the runner holds the settings of the API")
+    return settings
+
+
+class Budget:
+    """Files within `MAX_FILE` each and `MAX_REQUEST` in total; the rest is named and left out."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.total = 0
+        self.left: list[str] = []
+
+    def take(self, paths: list[str]) -> list[dict[str, str]]:
+        files = []
+        for path in paths:
+            file = self.root / path
+            data = file.read_bytes() if file.is_file() and not file.is_symlink() else b""
+            try:
+                text = data.decode()
+            except UnicodeDecodeError:
+                continue
+            if len(data) > MAX_FILE or self.total + len(data) > MAX_REQUEST:
+                self.left.append(path)
+                continue
+            files.append({"path": path, "content": text})
+            self.total += len(data)
+        return files
+
+
+def referenced(files: list[dict[str, str]], tracked: list[str]) -> list[str]:
+    """Tracked files that the files of the job name in backticks; a folder stands for its files."""
+    known = set(tracked)
+    found: list[str] = []
+    for file in files:
+        for match in QUOTED.findall(file["content"]):
+            name = re.sub(r":\d+(?::\d+)?$", "", match).strip("/")
+            if name in known:
+                found.append(name)
+            elif name:
+                found += [p for p in tracked if p.startswith(name + "/")]
+    own = {f["path"] for f in files}
+    return [p for p in dict.fromkeys(found) if p not in own]
+
+
+def request_text(root: Path, ref: str, job: Job, boundary: Boundary) -> tuple[str, list[str]]:
+    """The user message: instruction, files of the job, read-only context and tracked paths."""
+    tracked = sorted(p for p in git(root, "ls-files", "-z").stdout.split("\0") if p)
+    budget = Budget(root)
+    files = budget.take([p for p in tracked if boundary.reason(p) is None])
+    context = budget.take(referenced(files, tracked))
+    sections = [prompt_text(root, ref, job),
+                "## Files of the job\n\n" + json.dumps(files, ensure_ascii=False),
+                "## Context, read only\n\n" + json.dumps(context, ensure_ascii=False),
+                "## Tracked paths\n\n" + json.dumps(tracked, ensure_ascii=False)]
+    return "\n\n".join(sections) + "\n", budget.left
 
 
 def request_key(root: Path, job: Job, base: str) -> str:
-    """Stable for one job and one base commit, so a later run collects a queued answer."""
+    """The same for one job and one base commit, so a repeated request is one task of the API."""
     url = git(root, "remote", "get-url", "origin").stdout.strip().removesuffix(".git")
     repo = "/".join(re.split(r"[/:]", url)[-2:])
     return KEY_CHARS.sub("-", f"{repo}:{job.name}:{base[:12]}")[:200]
 
 
+def ask(settings: dict[str, str], key: str, text: str) -> str:
+    """One chat completion with the schema of the answer; returns the content of the answer."""
+    import openai
+
+    client = openai.OpenAI(base_url=settings["MAINTAIN_API_URL"], api_key=settings["MAINTAIN_API_KEY"],
+                           timeout=TIMEOUT, max_retries=2)
+    try:
+        answer = client.chat.completions.create(
+            model=settings["MAINTAIN_MODEL"],
+            messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}],
+            response_format={"type": "json_schema",
+                             "json_schema": {"name": "edits", "strict": True, "schema": SCHEMA}},
+            extra_headers={"Idempotency-Key": key})
+    except openai.APIStatusError as err:
+        raise Failure(f"the API answered {err.status_code}") from None
+    except openai.APIConnectionError as err:
+        raise Failure(f"cannot reach the API: {type(err).__name__}") from None
+    content = answer.choices[0].message.content if answer.choices else None
+    if not isinstance(content, str):
+        raise Failure("the API answered without content")
+    return content
+
+
 def edits_of(answer: str) -> list[dict[str, Any]]:
-    """The edits of a provider answer, checked against `SCHEMA`."""
+    """The edits of an answer, checked against `SCHEMA`."""
     try:
         data = json.loads(answer)
     except json.JSONDecodeError as err:
-        raise Failure(f"the provider printed no JSON: {err}") from err
+        raise Failure(f"the answer of the API is not JSON: {err}") from err
     edits = data.get("edits") if isinstance(data, dict) and set(data) == {"edits"} else None
     if not isinstance(edits, list):
-        raise Failure("the provider answer needs exactly one key `edits` with a list")
+        raise Failure("the answer of the API needs exactly one key `edits` with a list")
     for edit in edits:
-        keys = set(edit) if isinstance(edit, dict) else set()
-        valid = isinstance(edit, dict) and isinstance(edit.get("path"), str) and (
-            (keys == {"path", "content"} and isinstance(edit["content"], str))
-            or (keys == {"path", "delete"} and edit["delete"] is True))
+        valid = isinstance(edit, dict) and set(edit) == {"path", "content", "delete"} \
+            and isinstance(edit["path"], str) and (
+                (edit["delete"] is False and isinstance(edit["content"], str))
+                or (edit["delete"] is True and edit["content"] is None))
         if not valid:
-            raise Failure(f"an edit of the provider does not match the schema: {json.dumps(edit)[:200]}")
+            raise Failure(f"an edit of the API does not match the schema: {json.dumps(edit)[:200]}")
     return edits
 
 
@@ -606,10 +670,10 @@ def apply_edits(root: Path, boundary: Boundary, edits: list[dict[str, Any]]) -> 
         elif (root / path).is_symlink():
             problems.append(f"{path}: symbolic link")
     if problems:
-        raise Failure("the provider answer changes files outside the limits of the job:\n" + "\n".join(problems))
+        raise Failure("the answer of the API changes files outside the limits of the job:\n" + "\n".join(problems))
     for edit in edits:
         file = root / edit["path"]
-        if edit.get("delete"):
+        if edit["delete"]:
             file.unlink(missing_ok=True)
         else:
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -617,34 +681,18 @@ def apply_edits(root: Path, boundary: Boundary, edits: list[dict[str, Any]]) -> 
 
 
 def provide(root: Path, job_name: str, local: bool) -> int:
-    """`start`, a request to the provider of `maintain_provider`, its edits, then `publish`."""
+    """`start`, one request to the OpenAI-compatible API of the runner, its edits, then `publish`."""
     start(root, job_name, local)
     base = git(root, "rev-parse", "HEAD").stdout.strip()
     job = load_job(root, base, job_name)
-    command = provider_name(root, base)
-    executable = shutil.which(command)
-    if executable is None:
-        raise Failure(f"provider `{command}` is not on the PATH of this machine")
+    provider_of(root, base)
+    settings = api_settings()
     boundary = Boundary(root, job, base)
-    files, left = request_files(root, boundary)
+    text, left = request_text(root, base, job, boundary)
     for path in left:
         print(f"left out of the request, over the size limit: {path}")
-    request = {"contract": CONTRACT, "job": job.name, "key": request_key(root, job, base), "system": SYSTEM,
-               "prompt": prompt_text(root, base, job), "files": files, "schema": SCHEMA}
-    with tempfile.TemporaryDirectory() as work:
-        try:
-            result = subprocess.run([executable], cwd=work, input=json.dumps(request), stdout=subprocess.PIPE,
-                                    text=True, errors="replace")
-        except OSError as err:
-            raise Failure(f"provider `{command}` cannot start: {err}") from err
-    if result.returncode == LATER:
-        print(f"provider `{command}` has no answer yet; run `mise run maintain -- provide {job_name}` again later")
-        return LATER
-    if result.returncode != 0:
-        raise Failure(f"provider `{command}` failed with code {result.returncode}")
-    if changed_paths(root):
-        raise Failure(f"the work tree changed while provider `{command}` ran; nothing is published")
-    apply_edits(root, boundary, edits_of(result.stdout))
+    edits = edits_of(ask(settings, request_key(root, job, base), text))
+    apply_edits(root, boundary, edits)
     return publish(root, job_name, local)
 
 

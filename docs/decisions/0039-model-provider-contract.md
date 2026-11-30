@@ -1,7 +1,7 @@
 # 0039. Model provider contract
 
 Date: 2026-11-29
-Status: accepted
+Status: superseded by ADR 0043
 Supersedes: [ADR 0035](0035-maintenance-agent-contract.md)
 
 ## Context
