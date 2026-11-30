@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews the diff of a branch against the review checklist and the rules in AGENTS.md of a repository under the docustand standard. Read-only; returns one Markdown table of blocking findings and recommendations. Called by the pr-ready skill before a pull request.
+description: Reviews the diff of a branch against the review checklist and the rules in AGENTS.md of a repository under the docustand standard. Read-only; returns a Markdown table of findings and a table of verdicts for the Done when conditions of the task. Called by the pr-ready skill before a pull request.
 tools: Read, Grep, Glob
 model: opus
 ---
@@ -9,7 +9,7 @@ model: opus
 
 <!-- doc-paths: another repository -->
 
-Read-only. There is no tool to write a file or run a command: return the table in the answer.
+Read-only. There is no tool to write a file or run a command: return the tables in the answer.
 The caller did not share its reasoning on purpose: judge the diff, not the intent behind it.
 
 ## Input

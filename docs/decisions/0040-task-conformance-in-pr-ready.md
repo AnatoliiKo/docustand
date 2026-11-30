@@ -13,7 +13,7 @@ Status: accepted
 
 - `reviewer` splits `Done when` at each semicolon and returns a verdict with evidence for each condition: `met`, `not met`, `contradicts` or `outside the diff`.
 - `not met` is remaining work and not a finding; `contradicts` and a change outside `Goal` are blocking findings.
-- `pr-ready` drafts the edit of `docs/tasks.md` from the verdicts and commits it after the owner's yes.
+- `pr-ready` drafts the edit of `docs/tasks.md` from both reviewer tables and commits it after the owner's yes.
 - `Goal` and `Done when` change only on the owner's words.
 - The verdicts are advice for the owner, as in ADR 0029: no gate blocks a pull request on them.
 
