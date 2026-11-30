@@ -7,13 +7,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `.codex/config.toml` runs the guard hooks of `.claude/hooks/` in Codex, see ADR 0041: `guard_bash.py --no-ask`, `guard_pr_create.py` and `guard_pr_merge.py` for shell commands, the new `guard_patch.py` for `apply_patch` edits, and a block of the GitHub MCP tools that `.claude/settings.json` denies. Codex skips an `ask` decision, so a write to a protected path is blocked there. Codex runs the hooks after `/hooks` trusts them. `.codex/**` is protected and allowed at the root.
+- `.github/workflows/standard-maintain.yml`, rendered when `maintain_adapter` and `maintain_provider` are not `none`, runs `mise run maintain -- provide <job>` by hand and, with `maintain_schedule` `monthly` or `weekly`, every job on that schedule (ADR 0040). The report GitHub App pushes the branch and opens the pull request with `contents` and `pull-requests` write only; the runner holds the credentials of the provider. Exit code `75` of the provider ends the run green with a notice.
+- The agent `reviewer` returns a second table with a verdict and evidence for each `Done when` condition of the task: `met`, `not met`, `contradicts` or `outside the diff`, see ADR 0041. A change outside `Goal` is a blocking finding under the rule `Task`.
+- The skill `pr-ready` drafts the edit of `docs/tasks.md` from both reviewer tables and commits it after the owner's yes.
+- `.codex/config.toml` runs the guard hooks of `.claude/hooks/` in Codex, see ADR 0042: `guard_bash.py --no-ask`, `guard_pr_create.py` and `guard_pr_merge.py` for shell commands, the new `guard_patch.py` for `apply_patch` edits, and a block of the GitHub MCP tools that `.claude/settings.json` denies. Codex skips an `ask` decision, so a write to a protected path is blocked there. Codex runs the hooks after `/hooks` trusts them. `.codex/**` is protected and allowed at the root.
 
 ### Changed
 
 - commitlint rule `trailer-no-claude` is now `trailer-no-ai`: it rejects a trailer that names any AI tool or vendor, such as `Co-authored-by: Codex <noreply@openai.com>`, Copilot, Cursor, Gemini or aider.
 - `check-pr-body` also rejects links to ChatGPT, Codex, Gemini and Copilot sessions and `Co-authored-by` lines of AI tools.
 - The `Text rules` of `AGENTS.md` forbid the credit of any AI tool in commits and PR descriptions.
+- `maintain_schedule` accepts `monthly` and `weekly` when `maintain_provider` is set; `maintain_provider` other than `none` needs `maintain_adapter` other than `none`.
+
+### Fixed
+
+- `guard_pr_create` passes `gh pr create` from a checkout without `.repo.yaml` in its root: such a repository is outside the standard and has no `pr-ready`.
 
 ## 0.14.0 — 2026-11-30
 

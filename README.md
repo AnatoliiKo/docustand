@@ -36,7 +36,7 @@ With the plugin:
 /docustand:pr-ready
 ```
 
-`pr-ready` runs the checks and has the agent `reviewer` check the branch diff against the `Review checklist` section of `AGENTS.md` before a pull request.
+`pr-ready` runs the checks, has the agent `reviewer` check the branch diff against the `Review checklist` section of `AGENTS.md` and the `Done when` conditions of the task, and updates `docs/tasks.md` after the owner's yes before a pull request.
 
 Without the plugin:
 

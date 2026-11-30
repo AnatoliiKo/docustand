@@ -138,6 +138,21 @@ def test_reviewer_agent_is_read_only_and_strong():
     assert "| # | Severity | Rule | Location | Finding | Fix |" in text
 
 
+def test_reviewer_returns_done_when_table():
+    text = (REPO_ROOT / "agents" / "reviewer.md").read_text()
+    assert "| DW | Condition | Verdict | Evidence |" in text
+    for verdict in ("`met`", "`not met`", "`contradicts`", "`outside the diff`"):
+        assert f"| {verdict} |" in text, verdict
+    assert "`No task.`" in text
+
+
+def test_pr_ready_updates_task_after_yes():
+    text = (REPO_ROOT / "skills" / "pr-ready" / "SKILL.md").read_text()
+    step = text[text.index("Update the task from both tables"):text.index("mise run pr-ready`: it runs")]
+    for fact in ("docs/tasks.md", "owner's yes", "docs(tasks):", "`Goal` and `Done when` change only on the owner's words"):
+        assert fact in step, fact
+
+
 def test_pr_ready_skill_keeps_review_independent():
     text = (REPO_ROOT / "skills" / "pr-ready" / "SKILL.md").read_text()
     for fact in ("docustand:reviewer", "never this conversation", "docs/temp/pr-review/diff.patch",

@@ -1,4 +1,4 @@
-# 0041. Codex guard hooks and AI attribution
+# 0042. Codex guard hooks and AI attribution
 
 Date: 2026-11-30
 Status: accepted

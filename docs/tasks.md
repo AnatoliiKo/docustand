@@ -12,17 +12,25 @@
 
 - Goal: one repository shows the whole standard working before docustand reaches other projects.
 - Done when: each condition holds and has a row in `docs/pilot-log.md`: `cinema-ops` is on the latest release and `mise run check` passes 3 times in a row with green CI; a Renovate template update merged without the owner; the scheduled report ran on its own; `docs-drift` and `baseline-burndown` ran on schedule and each opened a PR; `.baselines/` holds only `betterleaks.ignore`; a fresh clone passes `mise install && mise run check`; an agent without context answers the six questions of `README.md`.
-- Stopped at: `cinema-ops` is on `v0.13.0` with `template_updates: auto` (PR 149) and `standard-ci` runs on `vm-docker`; `mise run check` passed 3 times in a row locally and in CI, see `docs/pilot-log.md`; `.baselines/` holds only `betterleaks.ignore`. Under the load of the full suite on the VM, `apps/server/src/actions/agent-update.test.ts` exceeded 5 s and got a 30 s timeout (PR 144).
-- Next: a Renovate template update merged without the owner on the next release; the scheduled runs of the maintenance task below.
+- Stopped at: `cinema-ops` is on `v0.14.0`: Renovate merged the template update PR 147 without the owner, see `docs/pilot-log.md`; `template_updates: auto` since PR 149 and `standard-ci` runs on `vm-docker`; `mise run check` passed 3 times in a row locally and in CI, see `docs/pilot-log.md`; `.baselines/` holds only `betterleaks.ignore`. Under the load of the full suite on the VM, `apps/server/src/actions/agent-update.test.ts` exceeded 5 s and got a 30 s timeout (PR 144).
+- Next: the scheduled report on its own; the scheduled runs of the maintenance task below.
 - Refs: ADR 0027, ADR 0035, ADR 0038, `cinema-ops` PR 139, PR 140, PR 143, PR 144, PR 148 and PR 149.
 
 ### Add the maintenance agent contract
 
 - Goal: a project runs scheduled maintenance jobs through a model provider that the owner picks per project; without a provider every other part of the standard works.
 - Done when: `.repo.yaml` accepts `maintain_adapter` and `maintain_schedule` with `none` and `off` as defaults; the `manual` adapter and a provider named by `maintain_provider` on the runner `vm-docker` run `docs-drift` and `baseline-burndown` on `cinema-ops` and open a PR; the adapter folder holds a `README` with the run command.
-- Stopped at: the adapter `manual` ran on `cinema-ops` on 2026-11-28: `docs-drift` opened PR 146, `baseline-burndown` ended without changes, see `docs/pilot-log.md`. The template takes the answer `maintain_provider` and runs a job through it with `mise run maintain -- provide <job>` (ADR 0039).
-- Next: install a provider command on the runner `vm-docker` and run `provide` on `cinema-ops`; then a scheduled workflow for `maintain_schedule`.
-- Refs: ADR 0027, ADR 0035, ADR 0039, PR 24, `cinema-ops` PR 145 and PR 146.
+- Stopped at: the adapter `manual` ran on `cinema-ops` on 2026-11-28: `docs-drift` opened PR 146, `baseline-burndown` ended without changes, see `docs/pilot-log.md`. The template takes the answer `maintain_provider` and runs a job through it with `mise run maintain -- provide <job>` (ADR 0039). The runner `vm-docker` of `cinema-ops` reaches the Manifold gateway and has the provider command `manifold-maintain` since 2026-11-30.
+- Next: release `standard-maintain.yml`, set `maintain_provider: manifold-maintain` in `cinema-ops` and run `docs-drift` and `baseline-burndown` by hand; then `maintain_schedule: weekly`.
+- Refs: ADR 0027, ADR 0035, ADR 0039, ADR 0040, PR 24, `cinema-ops` PR 145 and PR 146.
+
+### Add the `Done when` table to `reviewer` and the task update to `pr-ready`
+
+- Goal: each pull request states which `Done when` conditions its branch meets, and `docs/tasks.md` follows the review without a manual edit.
+- Done when: `reviewer` returns a table with a verdict and evidence for each `Done when` condition; `pr-ready` proposes the edit of `docs/tasks.md` from the table and commits it after the owner's yes; on 3 pull requests of `cinema-ops` the owner rejects 0 `met` verdicts, and each run has a row in `docs/pilot-log.md`.
+- Stopped at: `reviewer` returns the `Done when` table and `pr-ready` drafts the task edit, see ADR 0041.
+- Next: 3 pull requests of `cinema-ops` through `pr-ready`, each with a row in `docs/pilot-log.md`.
+- Refs: ADR 0029, ADR 0041.
 
 ### Add the guard layer for Codex and block AI attribution
 
@@ -47,3 +55,6 @@
 - Review changes to protected files in #2 — they change how checks run outside a template update.
 - Review changes to protected files in #14 — they change how checks run outside a template update.
 - Update the pins of docustand tools through Renovate and release automatically — tools of projects move only with a docustand release.
+- Add identifiers to the lines of the review checklist after 10 reviewer runs in `docs/pilot-log.md` — findings cite rules by quote, and false positives cannot be counted per rule.
+- Add an open question marker to the task of a branch, not to the whole `docs/tasks.md` — a marker in one task would block the pull requests of every other task.
+- Add a task mode to `project-docs` that checks `Done when` against accepted ADRs and `Use existing solutions first` — conditions are written without a check of verifiability or of conflicts with ADRs.

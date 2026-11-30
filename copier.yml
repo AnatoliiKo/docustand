@@ -141,18 +141,18 @@ maintain_provider:
   help: Maintenance model provider (none or a command on the PATH of the runner, ADR 0039)
   default: none
   validator: >-
-    {% if not maintain_provider | regex_search('^[A-Za-z0-9][A-Za-z0-9._-]*$') %}maintain_provider needs a command name of letters, digits, dots, hyphens and underscores.{% endif %}
+    {% if not maintain_provider | regex_search('^[A-Za-z0-9][A-Za-z0-9._-]*$') %}maintain_provider needs a command name of letters, digits, dots, hyphens and underscores.{% elif maintain_provider != 'none' and maintain_adapter == 'none' %}maintain_provider needs maintain_adapter other than "none": the adapter renders `mise run maintain`.{% endif %}
 
 maintain_schedule:
   type: str
-  help: Maintenance schedule
+  help: Schedule of standard-maintain (off, monthly or weekly; needs maintain_provider)
   choices:
     "off": "off"
     monthly: monthly
     weekly: weekly
   default: "off"
   validator: >-
-    {% if maintain_schedule != 'off' %}maintain_schedule "{{ maintain_schedule }}" is not supported yet; use "off".{% endif %}
+    {% if maintain_schedule != 'off' and maintain_provider == 'none' %}maintain_schedule "{{ maintain_schedule }}" needs maintain_provider: the scheduled workflow runs the jobs through it.{% endif %}
 
 deployed:
   type: bool

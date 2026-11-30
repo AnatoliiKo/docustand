@@ -68,6 +68,7 @@ MAINTAIN_TRACKED = [
 ]
 MANUAL_TRACKED = [".maintain/manual/README.md", ".maintain/manual/run"]
 REPORT_TRACKED = [".github/workflows/standard-report.yml"]
+PROVIDER_TRACKED = [".github/workflows/standard-maintain.yml"]
 IGNORED = ["CLAUDE.local.md"]
 
 
@@ -94,6 +95,7 @@ def tracked(data: dict) -> list[str]:
             + (DEPLOYED_TRACKED if data.get("deployed") is True else [])
             + (MAINTAIN_TRACKED if adapter != "none" else [])
             + (MANUAL_TRACKED if adapter == "manual" else [])
+            + (PROVIDER_TRACKED if adapter != "none" and data.get("maintain_provider", "none") != "none" else [])
             + (REPORT_TRACKED if data.get("report_schedule", "weekly") != "off" else []))
 
 

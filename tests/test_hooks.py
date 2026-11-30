@@ -481,6 +481,14 @@ def test_patch_ignores_other_tools(project):
 
 # --- guard_pr_create ----------------------------------------------------------
 
+def _standard(path: Path) -> Path:
+    """A checkout under the standard: `.repo.yaml` in its root."""
+    repo = init_git_repo(path)
+    (repo / ".repo.yaml").write_text("project_name: demo\n")
+    subprocess.run(["git", "-C", str(repo), "add", ".repo.yaml"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-m", "standard"], check=True, capture_output=True)
+    return repo
+
 def _mark(repo: Path, content=None):
     path = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--git-path", "pr-ready"],
@@ -494,7 +502,7 @@ def _mark(repo: Path, content=None):
 
 
 def test_pr_create_blocked_without_mark(tmp_path):
-    repo = init_git_repo(tmp_path / "r")
+    repo = _standard(tmp_path / "r")
     r = run_hook("guard_pr_create", "gh pr create --fill", cwd=repo)
     assert r.returncode == 2
     assert PR_MSG in r.stderr
@@ -502,19 +510,19 @@ def test_pr_create_blocked_without_mark(tmp_path):
 
 
 def test_pr_create_blocked_with_stale_mark(tmp_path):
-    repo = init_git_repo(tmp_path / "r")
+    repo = _standard(tmp_path / "r")
     _mark(repo, "0" * 40)
     assert run_hook("guard_pr_create", "gh pr create", cwd=repo).returncode == 2
 
 
 def test_pr_create_allowed_with_mark(tmp_path):
-    repo = init_git_repo(tmp_path / "r")
+    repo = _standard(tmp_path / "r")
     _mark(repo)
     assert run_hook("guard_pr_create", "git push && gh pr create --fill", cwd=repo).returncode == 0
 
 
 def test_pr_create_blocked_after_new_commit(tmp_path):
-    repo = init_git_repo(tmp_path / "r")
+    repo = _standard(tmp_path / "r")
     _mark(repo)
     subprocess.run(["git", "-C", str(repo), "commit", "--allow-empty", "-m", "more"], check=True,
                    capture_output=True)
@@ -522,7 +530,7 @@ def test_pr_create_blocked_after_new_commit(tmp_path):
 
 
 def test_pr_create_in_worktree(tmp_path):
-    repo = init_git_repo(tmp_path / "r")
+    repo = _standard(tmp_path / "r")
     wt = tmp_path / "wt"
     subprocess.run(["git", "-C", str(repo), "worktree", "add", "-b", "feat", str(wt)],
                    check=True, capture_output=True)
@@ -539,7 +547,7 @@ def test_pr_create_in_worktree(tmp_path):
     "eval 'gh pr create --fill'",
 ])
 def test_pr_create_alias_and_wrapped_forms_blocked(tmp_path, command):
-    repo = init_git_repo(tmp_path / "r")
+    repo = _standard(tmp_path / "r")
     assert run_hook("guard_pr_create", command, cwd=repo).returncode == 2
 
 
@@ -550,15 +558,15 @@ def _remote(repo: Path, slug):
 
 
 def test_pr_create_follows_cd(tmp_path):
-    session = init_git_repo(tmp_path / "session")
-    other = init_git_repo(tmp_path / "other")
+    session = _standard(tmp_path / "session")
+    other = _standard(tmp_path / "other")
     _mark(other)
     assert run_hook("guard_pr_create", f"cd {other} && gh pr create", cwd=session).returncode == 0
     assert run_hook("guard_pr_create", "cd ../other && gh pr create", cwd=session).returncode == 0
     _mark(session)
     assert run_hook("guard_pr_create", "pushd ../session; cd ../other && gh pr create",
                     cwd=session).returncode == 0
-    fresh = init_git_repo(tmp_path / "fresh")
+    fresh = _standard(tmp_path / "fresh")
     assert run_hook("guard_pr_create", f"cd {fresh} && gh pr create", cwd=session).returncode == 2
 
 
@@ -573,7 +581,7 @@ def test_pr_create_follows_cd(tmp_path):
     "cd /no/such/dir; gh pr create",
 ])
 def test_pr_create_passes_unknown_checkout(tmp_path, command):
-    session = _remote(init_git_repo(tmp_path / "session"), "o/session")
+    session = _remote(_standard(tmp_path / "session"), "o/session")
     assert run_hook("guard_pr_create", command, cwd=session).returncode == 0
 
 
@@ -584,16 +592,16 @@ def test_pr_create_passes_unknown_checkout(tmp_path, command):
     "gh pr create -t -R --repo o/session",
 ])
 def test_pr_create_repo_of_session_blocked(tmp_path, command):
-    session = _remote(init_git_repo(tmp_path / "session"), "o/session")
+    session = _remote(_standard(tmp_path / "session"), "o/session")
     assert run_hook("guard_pr_create", command, cwd=session).returncode == 2
     _mark(session)
     assert run_hook("guard_pr_create", command, cwd=session).returncode == 0
 
 
 def test_pr_create_repo_found_by_git_c(tmp_path):
-    session = _remote(init_git_repo(tmp_path / "session"), "o/session")
+    session = _remote(_standard(tmp_path / "session"), "o/session")
     _mark(session)
-    other = _remote(init_git_repo(tmp_path / "other"), "o/other")
+    other = _remote(_standard(tmp_path / "other"), "o/other")
     command = f"git -C {other} push -u origin feat && gh pr create --repo o/other --fill"
     assert run_hook("guard_pr_create", command, cwd=session).returncode == 2
     _mark(other)
@@ -601,10 +609,21 @@ def test_pr_create_repo_found_by_git_c(tmp_path):
 
 
 def test_pr_create_ignores_other_commands(tmp_path):
-    repo = init_git_repo(tmp_path / "r")
+    repo = _standard(tmp_path / "r")
     assert run_hook("guard_pr_create", "gh pr view 3", cwd=repo).returncode == 0
     assert run_hook("guard_pr_create", 'git commit -m "gh pr create"', cwd=repo).returncode == 0
     assert run_hook("guard_pr_create", "gh pr create", cwd=repo, tool="Edit").returncode == 0
+
+
+@pytest.mark.parametrize("command", ["gh pr create --fill", "gh pr create --repo o/other --fill"])
+def test_pr_create_passes_a_checkout_outside_the_standard(tmp_path, command):
+    session = _standard(tmp_path / "session")
+    other = _remote(init_git_repo(tmp_path / "other"), "o/other")
+    (other / "sub").mkdir()
+    assert run_hook("guard_pr_create", f"cd {other} && {command}", cwd=session).returncode == 0
+    assert run_hook("guard_pr_create", "gh pr create", cwd=other / "sub").returncode == 0
+    (other / ".repo.yaml").write_text("project_name: other\n")
+    assert run_hook("guard_pr_create", f"cd {other} && {command}", cwd=session).returncode == 2
 
 
 # --- guard_pr_merge -----------------------------------------------------------

@@ -1,0 +1,81 @@
+# Managed by the repository standard; change it only with the owner's approval.
+# Runs maintenance jobs through the provider command `{{ maintain_provider }}` of the runner; the runner holds
+# the credentials of the provider, the workflow passes none (ADR 0039).
+name: standard-maintain
+
+on:
+{%- if maintain_schedule != 'off' %}
+  schedule:
+    - cron: "41 3 {{ '1 * *' if maintain_schedule == 'monthly' else '* * 2' }}"
+{%- endif %}
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Maintenance job
+        type: choice
+        options: [docs-drift, baseline-burndown, dead-code]
+{% raw %}
+concurrency:
+  group: standard-maintain
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  maintain:
+    runs-on: {% endraw %}{{ ci_runs_on }}{% raw %}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # One job at a time: the provider answers one request after another.
+      max-parallel: 1
+      matrix:
+        job: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.job)) || fromJSON('["docs-drift","baseline-burndown","dead-code"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The app pushes the branch and opens the pull request: a pull request of the default token starts no CI.
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.REPORT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REPORT_APP_PRIVATE_KEY }}
+          # Only what the push and the pull request need, not every permission of the app.
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+{%- endraw %}
+{%- if not ci_runner.startswith('ubuntu-') %}
+        # A self-hosted runner keeps the tools between jobs; the GitHub cache only adds an upload of about 290 MB.
+        with:
+          cache: false
+{%- endif %}
+{%- raw %}
+      - name: Maintain ${{ matrix.job }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          JOB: ${{ matrix.job }}
+{%- endraw %}
+{%- if 'typescript' in stack %}
+          # The commit and the push run the hooks: type-aware ESLint needs more than 2 GB.
+          NODE_OPTIONS: --max-old-space-size=4096
+{%- endif %}
+{%- raw %}
+        run: |
+          # The app bot is the author; another address would credit a user account.
+          login="${APP_SLUG}[bot]"
+          git config user.name "$login"
+          git config user.email "$(gh api "/users/$login" --jq .id)+$login@users.noreply.github.com"
+          gh auth setup-git
+          code=0
+          mise run maintain -- provide "$JOB" || code=$?
+          if [ "$code" -eq 75 ]; then
+            echo "::notice::The provider has no answer for $JOB yet; the next run sends the same key."
+            exit 0
+          fi
+          exit "$code"
+{% endraw %}
