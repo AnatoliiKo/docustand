@@ -1,4 +1,4 @@
-# 0040. Task conformance in pr-ready
+# 0041. Task conformance in pr-ready
 
 Date: 2026-11-30
 Status: accepted

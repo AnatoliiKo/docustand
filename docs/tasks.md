@@ -20,17 +20,17 @@
 
 - Goal: a project runs scheduled maintenance jobs through a model provider that the owner picks per project; without a provider every other part of the standard works.
 - Done when: `.repo.yaml` accepts `maintain_adapter` and `maintain_schedule` with `none` and `off` as defaults; the `manual` adapter and a provider named by `maintain_provider` on the runner `vm-docker` run `docs-drift` and `baseline-burndown` on `cinema-ops` and open a PR; the adapter folder holds a `README` with the run command.
-- Stopped at: the adapter `manual` ran on `cinema-ops` on 2026-11-28: `docs-drift` opened PR 146, `baseline-burndown` ended without changes, see `docs/pilot-log.md`. The template takes the answer `maintain_provider` and runs a job through it with `mise run maintain -- provide <job>` (ADR 0039).
-- Next: install a provider command on the runner `vm-docker` and run `provide` on `cinema-ops`; then a scheduled workflow for `maintain_schedule`.
-- Refs: ADR 0027, ADR 0035, ADR 0039, PR 24, `cinema-ops` PR 145 and PR 146.
+- Stopped at: the adapter `manual` ran on `cinema-ops` on 2026-11-28: `docs-drift` opened PR 146, `baseline-burndown` ended without changes, see `docs/pilot-log.md`. The template takes the answer `maintain_provider` and runs a job through it with `mise run maintain -- provide <job>` (ADR 0039). The runner `vm-docker` of `cinema-ops` reaches the Manifold gateway and has the provider command `manifold-maintain` since 2026-11-30.
+- Next: release `standard-maintain.yml`, set `maintain_provider: manifold-maintain` in `cinema-ops` and run `docs-drift` and `baseline-burndown` by hand; then `maintain_schedule: weekly`.
+- Refs: ADR 0027, ADR 0035, ADR 0039, ADR 0040, PR 24, `cinema-ops` PR 145 and PR 146.
 
 ### Add the `Done when` table to `reviewer` and the task update to `pr-ready`
 
 - Goal: each pull request states which `Done when` conditions its branch meets, and `docs/tasks.md` follows the review without a manual edit.
 - Done when: `reviewer` returns a table with a verdict and evidence for each `Done when` condition; `pr-ready` proposes the edit of `docs/tasks.md` from the table and commits it after the owner's yes; on 3 pull requests of `cinema-ops` the owner rejects 0 `met` verdicts, and each run has a row in `docs/pilot-log.md`.
-- Stopped at: `reviewer` returns the `Done when` table and `pr-ready` drafts the task edit, see ADR 0040.
+- Stopped at: `reviewer` returns the `Done when` table and `pr-ready` drafts the task edit, see ADR 0041.
 - Next: 3 pull requests of `cinema-ops` through `pr-ready`, each with a row in `docs/pilot-log.md`.
-- Refs: ADR 0029, ADR 0040.
+- Refs: ADR 0029, ADR 0041.
 
 ## Backlog
 
