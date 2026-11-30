@@ -1,7 +1,7 @@
 # 0043. Maintenance through an OpenAI-compatible API
 
 Date: 2026-11-30
-Status: accepted
+Status: superseded by ADR 0045
 Supersedes: [ADR 0039](0039-model-provider-contract.md)
 Supersedes: [ADR 0040](0040-maintenance-workflow.md)
 

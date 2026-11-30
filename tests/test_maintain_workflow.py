@@ -63,7 +63,7 @@ def test_app_token_pushes_and_opens_the_pull_request(render, tmp_path):
     env = maintain_step(dest)["env"]
     assert env["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
     # The credentials of the provider stay on the runner (ADR 0039).
-    assert [k for k in env if k not in {"GH_TOKEN", "APP_SLUG", "JOB"}] == []
+    assert [k for k in env if k not in {"GH_TOKEN", "APP_SLUG", "JOB", "CONTEXT"}] == []
     assert (dest / WORKFLOW).read_text().count("secrets.") == 2
     assert "gh auth setup-git" in maintain_step(dest)["run"]
 
@@ -89,11 +89,12 @@ def test_run_step_sets_the_bot_and_passes_the_code_of_provide(render, tmp_path, 
         (stub / name).chmod(0o755)
 
     result = subprocess.run(["bash", "-e", "-c", maintain_step(dest)["run"]], capture_output=True, text=True,
-                            env={"PATH": f"{stub}:/usr/bin:/bin", "APP_SLUG": "repo-bot", "JOB": "docs-drift"})
+                            env={"PATH": f"{stub}:/usr/bin:/bin", "APP_SLUG": "repo-bot", "JOB": "docs-drift",
+                                 "CONTEXT": "changes"})
 
     assert result.returncode == code, result.stdout + result.stderr
     log = (tmp_path / "log").read_text()
-    assert "mise run maintain -- provide docs-drift" in log
+    assert "mise run maintain -- provide docs-drift --context changes" in log
     assert "git config user.email 42+repo-bot[bot]@users.noreply.github.com" in log
     assert "gh api /users/repo-bot[bot] --jq .id" in log
 
@@ -113,9 +114,17 @@ def test_cache_keeps_the_answer_around_the_run_step(render, tmp_path):
                                                    "actions/cache/save"))
     assert restore < run < save
     restored, saved = steps(dest)[restore], steps(dest)[save]
-    path = ".git/maintain-answer-${{ matrix.job }}.json"
-    assert restored["with"]["path"] == saved["with"]["path"] == path
+    paths = [".git/maintain-answer-${{ matrix.job }}.json", ".git/maintain-checked-${{ matrix.job }}"]
+    assert restored["with"]["path"].splitlines() == saved["with"]["path"].splitlines() == paths
     assert saved["if"] == "always()"
     assert saved["with"]["key"] == restored["with"]["key"]
     assert saved["with"]["key"].startswith(restored["with"]["restore-keys"])
     assert "${{ github.run_id }}" in saved["with"]["key"]
+
+
+def test_scheduled_run_reads_the_changes_and_a_manual_run_chooses(render, tmp_path):
+    dest = render(tmp_path, project_name="demo", maintain_schedule="weekly", **PROVIDER)
+
+    inputs = workflow(dest)[True]["workflow_dispatch"]["inputs"]
+    assert inputs["context"]["options"] == ["changes", "named"]
+    assert maintain_step(dest)["env"]["CONTEXT"] == "${{ inputs.context || 'changes' }}"

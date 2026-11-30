@@ -507,12 +507,22 @@ def publish(root: Path, job_name: str, local: bool) -> int:
     return deliver(root, job, base, local)
 
 
-# ADR 0043
+# ADR 0045
 MAX_FILE = 100_000
 MAX_REQUEST = 1_000_000
 TIMEOUT = 3600
 KEY_CHARS = re.compile(r"[^A-Za-z0-9._:-]")
 QUOTED = re.compile(r"`([^`\s]+)`")
+CONTEXTS = ("named", "changes")
+MAX_DIFF = 300_000
+SMALL_FOLDER = 5
+ENTRIES = {"README.md", "package.json", "pyproject.toml", "index.ts", "index.js", "main.ts", "main.py", "__init__.py"}
+SKIPPED = re.compile(r"(^|/)(fixtures|__snapshots__|testdata)/|\.(test|spec)\.[^/]+$|(^|/)test_[^/]+\.py$"
+                     r"|(^|/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|uv\.lock|poetry\.lock|Cargo\.lock"
+                     r"|composer\.lock|go\.sum)$")
+STRING = re.compile(r"""['"`]([^'"`\n]{6,})['"`]""")
+CHANGES = ("The code changed between the commits below. Find statements of the files of the job that these changes "
+           "made wrong or incomplete, and correct them. Do not change statements the changes do not touch.")
 SETTINGS_ENV = ("MAINTAIN_API_URL", "MAINTAIN_API_KEY", "MAINTAIN_MODEL")
 SYSTEM = ("You maintain a repository. Follow the instruction of the job. Change only the files of the job or "
           "new files inside the allowed paths; the context and the tracked paths are for reading. Answer with JSON "
@@ -581,39 +591,113 @@ class Budget:
         return files
 
 
-def referenced(files: list[dict[str, str]], tracked: list[str]) -> list[str]:
-    """Tracked files that the files of the job name in backticks; a folder stands for its files."""
+def named(files: list[dict[str, str]], tracked: list[str]) -> tuple[list[str], list[str]]:
+    """Tracked files and folders that the files of the job name in backticks."""
     known = set(tracked)
     found: list[str] = []
+    folders: list[str] = []
     for file in files:
         for match in QUOTED.findall(file["content"]):
             name = re.sub(r":\d+(?::\d+)?$", "", match).strip("/")
             if name in known:
                 found.append(name)
-            elif name:
-                found += [p for p in tracked if p.startswith(name + "/")]
+            elif name and any(p.startswith(name + "/") for p in tracked):
+                folders.append(name)
+    return list(dict.fromkeys(found)), list(dict.fromkeys(folders))
+
+
+def referenced(files: list[dict[str, str]], tracked: list[str]) -> list[str]:
+    """Named files, the entry files of a named folder or a small folder whole; no tests, fixtures or lock files."""
+    found, folders = named(files, tracked)
+    for folder in folders:
+        inside = [p for p in tracked if p.startswith(folder + "/") and not SKIPPED.search(p)]
+        found += inside if len(inside) <= SMALL_FOLDER else \
+            [p for p in inside if p[len(folder) + 1:].removeprefix("src/") in ENTRIES]
     own = {f["path"] for f in files}
-    return [p for p in dict.fromkeys(found) if p not in own]
+    return [p for p in dict.fromkeys(found) if p not in own and not SKIPPED.search(p)]
 
 
-def request_text(root: Path, ref: str, job: Job, boundary: Boundary) -> tuple[str, list[str]]:
-    """The user message: instruction, files of the job, read-only context and tracked paths."""
+def checked_file(root: Path, job: Job) -> Path:
+    path = Path(git(root, "rev-parse", "--git-path", f"maintain-checked-{job.name}").stdout.strip())
+    return path if path.is_absolute() else root / path
+
+
+def last_checked(root: Path, job: Job, base: str) -> str | None:
+    """The base commit of the last finished run of the job, if `base` descends from it."""
+    try:
+        commit = checked_file(root, job).read_text().strip()
+    except OSError:
+        return None
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return None
+    return commit if git(root, "merge-base", "--is-ancestor", commit, base, check=False).returncode == 0 else None
+
+
+def mark_checked(root: Path, job: Job, base: str) -> None:
+    checked_file(root, job).write_text(base + "\n")
+
+
+def changes(root: Path, since: str, base: str, boundary: Boundary, files: list[dict[str, str]],
+            tracked: list[str]) -> tuple[str | None, list[str]]:
+    """Diffs of the code since `since`: a diff that removes a string the files of the job quote comes first."""
+    paths = [p for p in git(root, "diff", "--name-only", "--no-renames", "-z", since, base).stdout.split("\0")
+             if p and boundary.reason(p) is not None and not p.startswith(BASELINES) and not SKIPPED.search(p)]
+    if not paths:
+        return None, []
+    docs = "\n".join(f["content"] for f in files)
+    found, folders = named(files, tracked)
+    diffs = {p: git(root, "diff", "--no-color", "--no-ext-diff", "--no-renames", since, base, "--", p).stdout
+             for p in paths}
+
+    def priority(path: str) -> int:
+        removed = [line[1:] for line in diffs[path].splitlines() if line.startswith("-") and not line.startswith("---")]
+        if any(s in docs for line in removed for s in STRING.findall(line) if s.strip()):
+            return 0
+        return 1 if path in found or any(path.startswith(d + "/") for d in folders) else 2
+
+    shown, left, total = [], [], 0
+    for path in sorted(paths, key=lambda p: (priority(p), len(diffs[p]))):
+        size = len(diffs[path].encode())
+        if total + size > MAX_DIFF:
+            left.append(path)
+            continue
+        shown.append(diffs[path])
+        total += size
+    commits = git(root, "log", "--format=%h %s", "--no-merges", f"{since}..{base}").stdout.strip()
+    text = f"## Code changes\n\n{CHANGES}\n\n### Commits\n\n{commits}\n\n### Diff\n\n" + "".join(shown)
+    if left:
+        text += "\n### Changed files without a diff, over the size limit\n\n" + "\n".join(left)
+    return text, left
+
+
+def request_text(root: Path, ref: str, job: Job, boundary: Boundary, since: str | None = None) \
+        -> tuple[str | None, list[str]]:
+    """The user message: instruction, files of the job, the named context or the code changes, tracked paths.
+
+    None when `since` is given and no code changed since it.
+    """
     tracked = sorted(p for p in git(root, "ls-files", "-z").stdout.split("\0") if p)
     budget = Budget(root)
     files = budget.take([p for p in tracked if boundary.reason(p) is None])
-    context = budget.take(referenced(files, tracked))
-    sections = [prompt_text(root, ref, job),
-                "## Files of the job\n\n" + json.dumps(files, ensure_ascii=False),
-                "## Context, read only\n\n" + json.dumps(context, ensure_ascii=False),
-                "## Tracked paths\n\n" + json.dumps(tracked, ensure_ascii=False)]
-    return "\n\n".join(sections) + "\n", budget.left
+    if since is None:
+        context = "## Context, read only\n\n" + json.dumps(budget.take(referenced(files, tracked)), ensure_ascii=False)
+        left = budget.left
+    else:
+        found, over = changes(root, since, ref, boundary, files, tracked)
+        if found is None:
+            return None, []
+        context, left = found, budget.left + over
+    sections = [prompt_text(root, ref, job), "## Files of the job\n\n" + json.dumps(files, ensure_ascii=False),
+                context, "## Tracked paths\n\n" + json.dumps(tracked, ensure_ascii=False)]
+    return "\n\n".join(sections) + "\n", left
 
 
-def request_key(root: Path, job: Job, base: str) -> str:
-    """The same for one job and one base commit, so a repeated request is one task of the API."""
+def request_key(root: Path, job: Job, base: str, since: str | None = None) -> str:
+    """The same for one job, one context and one base commit, so a repeated request is one task of the API."""
     url = git(root, "remote", "get-url", "origin").stdout.strip().removesuffix(".git")
     repo = "/".join(re.split(r"[/:]", url)[-2:])
-    return KEY_CHARS.sub("-", f"{repo}:{job.name}:{base[:12]}")[:200]
+    context = f"changes-{since[:12]}" if since else "named"
+    return KEY_CHARS.sub("-", f"{repo}:{job.name}:{context}:{base[:12]}")[:200]
 
 
 # ADR 0044
@@ -707,18 +791,27 @@ def apply_edits(root: Path, boundary: Boundary, edits: list[dict[str, Any]]) -> 
             file.write_text(edit["content"])
 
 
-def provide(root: Path, job_name: str, local: bool) -> int:
+def provide(root: Path, job_name: str, local: bool, context: str = "named") -> int:
     """`start`, one request to the OpenAI-compatible API of the runner, its edits, then `publish`."""
+    if context not in CONTEXTS:
+        raise Failure(f"unknown context `{context}`; use {' or '.join(CONTEXTS)}")
     start(root, job_name, local)
     base = git(root, "rev-parse", "HEAD").stdout.strip()
     job = load_job(root, base, job_name)
     provider_of(root, base)
     settings = api_settings()
     boundary = Boundary(root, job, base)
-    text, left = request_text(root, base, job, boundary)
+    since = last_checked(root, job, base) if context == "changes" else None
+    if context == "changes" and since is None:
+        print("no checked commit of this job before the base; the request takes the named context")
+    text, left = request_text(root, base, job, boundary, since)
+    if text is None:
+        print(f"no code changes since {since[:12] if since else ''}; the API is not asked")
+        mark_checked(root, job, base)
+        return 0
     for path in left:
         print(f"left out of the request, over the size limit: {path}")
-    key = request_key(root, job, base)
+    key = request_key(root, job, base, since)
     stored = answer_key(key, settings["MAINTAIN_MODEL"], text)
     answer = stored_answer(root, job, stored)
     if answer is None:
@@ -729,7 +822,9 @@ def provide(root: Path, job_name: str, local: bool) -> int:
         print("the answer of this request is stored; the API is not asked again")
         edits = edits_of(answer)
     apply_edits(root, boundary, edits)
-    return publish(root, job_name, local)
+    code = publish(root, job_name, local)
+    mark_checked(root, job, base)
+    return code
 
 
 def run_job(root: Path, job_name: str, local: bool, agent: list[str]) -> int:
