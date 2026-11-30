@@ -1,6 +1,6 @@
 ---
 name: pr-ready
-description: Use before opening a pull request in a repository under the docustand standard — runs the checks, has the reviewer agent check the diff against the review checklist in AGENTS.md, records the verified commit and drafts the PR description. Also for "готово к PR", "проверь перед PR", "сделай ревью ветки", "pr-ready".
+description: Use before opening a pull request in a repository under the docustand standard — runs the checks, has the reviewer agent check the diff against the review checklist in AGENTS.md and the Done when conditions of the task, updates docs/tasks.md after the owner's yes, records the verified commit and drafts the PR description. Also for "готово к PR", "проверь перед PR", "сделай ревью ветки", "pr-ready".
 ---
 
 # pr-ready
