@@ -24,6 +24,14 @@
 - Next: release `standard-maintain.yml`, set `maintain_provider: manifold-maintain` in `cinema-ops` and run `docs-drift` and `baseline-burndown` by hand; then `maintain_schedule: weekly`.
 - Refs: ADR 0027, ADR 0035, ADR 0039, ADR 0040, PR 24, `cinema-ops` PR 145 and PR 146.
 
+### Add the `Done when` table to `reviewer` and the task update to `pr-ready`
+
+- Goal: each pull request states which `Done when` conditions its branch meets, and `docs/tasks.md` follows the review without a manual edit.
+- Done when: `reviewer` returns a table with a verdict and evidence for each `Done when` condition; `pr-ready` proposes the edit of `docs/tasks.md` from the table and commits it after the owner's yes; on 3 pull requests of `cinema-ops` the owner rejects 0 `met` verdicts, and each run has a row in `docs/pilot-log.md`.
+- Stopped at: `reviewer` returns the `Done when` table and `pr-ready` drafts the task edit, see ADR 0041.
+- Next: 3 pull requests of `cinema-ops` through `pr-ready`, each with a row in `docs/pilot-log.md`.
+- Refs: ADR 0029, ADR 0041.
+
 ## Backlog
 
 - Add a triage task that sorts every finding of a new project into tool fixes, baseline entries, code errors and owner decisions — onboarding takes days because nothing sorts the findings; test it on `manifold`.
@@ -39,3 +47,6 @@
 - Review changes to protected files in #2 — they change how checks run outside a template update.
 - Review changes to protected files in #14 — they change how checks run outside a template update.
 - Update the pins of docustand tools through Renovate and release automatically — tools of projects move only with a docustand release.
+- Add identifiers to the lines of the review checklist after 10 reviewer runs in `docs/pilot-log.md` — findings cite rules by quote, and false positives cannot be counted per rule.
+- Add an open question marker to the task of a branch, not to the whole `docs/tasks.md` — a marker in one task would block the pull requests of every other task.
+- Add a task mode to `project-docs` that checks `Done when` against accepted ADRs and `Use existing solutions first` — conditions are written without a check of verifiability or of conflicts with ADRs.
