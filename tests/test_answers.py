@@ -142,11 +142,11 @@ def test_copier_rejects_invalid_maintain_provider(render, tmp_path, name):
 
 
 @pytest.mark.parametrize("schedule", ["weekly", "monthly"])
-def test_copier_rejects_maintain_schedule_without_ci_adapter(render, tmp_path, schedule):
-    result = render(tmp_path, check=False, project_name="demo", maintain_schedule=schedule)
+def test_copier_rejects_maintain_schedule_without_a_provider(render, tmp_path, schedule):
+    result = render(tmp_path, check=False, project_name="demo", maintain_adapter="manual", maintain_schedule=schedule)
 
     assert result.returncode != 0
-    assert "not supported yet" in result.stdout + result.stderr
+    assert "needs maintain_provider" in result.stdout + result.stderr
 
 
 def _validate(dest, text: str) -> subprocess.CompletedProcess[str]:

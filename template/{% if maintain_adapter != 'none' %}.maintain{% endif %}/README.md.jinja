@@ -39,6 +39,11 @@ The provider reads one JSON object on stdin: `contract` (`1`), `job`, `key`, `sy
 
 The provider runs in an empty temporary folder and never touches the repository, git or GitHub. `provide` applies only edits inside the paths of the job, then runs `publish`. Files over 100 kB, or over 1 MB in total, are left out of the request and listed.
 
+{%- if maintain_provider != 'none' %}
+
+`.github/workflows/standard-maintain.yml` runs `provide` on the runner: by hand for one job, and for every job by the schedule of the answer `maintain_schedule`. The GitHub App of the secrets `REPORT_APP_CLIENT_ID` and `REPORT_APP_PRIVATE_KEY` pushes the branch and opens the pull request, so CI runs on it. The workflow passes no credentials to the provider: the runner holds them (ADR 0040). A run whose provider has no answer yet ends green with a notice.
+{%- endif %}
+
 A minimal provider in Python:
 
 ```python

@@ -3,6 +3,16 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- `.github/workflows/standard-maintain.yml`, rendered when `maintain_adapter` and `maintain_provider` are not `none`, runs `mise run maintain -- provide <job>` by hand and, with `maintain_schedule` `monthly` or `weekly`, every job on that schedule (ADR 0040). The report GitHub App pushes the branch and opens the pull request with `contents` and `pull-requests` write only; the runner holds the credentials of the provider. Exit code `75` of the provider ends the run green with a notice.
+
+### Changed
+
+- `maintain_schedule` accepts `monthly` and `weekly` when `maintain_provider` is set; `maintain_provider` other than `none` needs `maintain_adapter` other than `none`.
+
 ## 0.14.0 — 2026-11-30
 
 ### Added
