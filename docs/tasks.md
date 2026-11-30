@@ -20,9 +20,9 @@
 
 - Goal: a project runs scheduled maintenance jobs through a model provider that the owner picks per project; without a provider every other part of the standard works.
 - Done when: `.repo.yaml` accepts `maintain_adapter` and `maintain_schedule` with `none` and `off` as defaults; the `manual` adapter and the provider `openai` on the runner `vm-docker` run `docs-drift` and `baseline-burndown` on `cinema-ops` and open a PR; the adapter folder holds a `README` with the run command.
-- Stopped at: the adapter `manual` ran on `cinema-ops` on 2026-11-28: `docs-drift` opened PR 146, `baseline-burndown` ended without changes, see `docs/pilot-log.md`. `cinema-ops` runs `standard-maintain.yml` on `vm-docker` since 2026-11-30; its first `docs-drift` through a provider command got only the 6 documents of the job and answered with no edits, so `provide` moves to an OpenAI-compatible API with read-only context (ADR 0043).
-- Next: release the OpenAI-compatible `provide`, move `cinema-ops` to `maintain_provider: openai`, set the `MAINTAIN_*` variables of the runner and run `docs-drift` and `baseline-burndown` by hand; then `maintain_schedule: weekly`.
-- Refs: ADR 0027, ADR 0035, ADR 0043, PR 24, `cinema-ops` PR 145 and PR 146.
+- Stopped at: the adapter `manual` ran on `cinema-ops` on 2026-11-28: `docs-drift` opened PR 146, `baseline-burndown` ended without changes, see `docs/pilot-log.md`. `cinema-ops` runs `standard-maintain.yml` on `vm-docker` since 2026-11-30; its first `docs-drift` through a provider command got only the 6 documents of the job and answered with no edits, so `provide` moves to an OpenAI-compatible API with read-only context (ADR 0043). `cinema-ops` is on `v0.16.0` with `maintain_provider: openai` and the model `claude-maintain` of the Manifold gateway. Two `docs-drift` runs on 2026-11-30 got valid answers with 2 and 4 document edits and failed in `mise run check` on tests that outlast their timeouts on the loaded VM; the answers were lost, so `provide` stores them (ADR 0044).
+- Next: release the stored answer of ADR 0044, update `cinema-ops`, run `docs-drift` and `baseline-burndown` by hand; then `maintain_schedule: weekly`.
+- Refs: ADR 0027, ADR 0035, ADR 0043, ADR 0044, PR 24, `cinema-ops` PR 145 and PR 146.
 
 ### Add the `Done when` table to `reviewer` and the task update to `pr-ready`
 

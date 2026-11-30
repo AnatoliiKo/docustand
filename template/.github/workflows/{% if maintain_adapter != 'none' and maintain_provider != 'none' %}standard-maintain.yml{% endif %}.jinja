@@ -55,6 +55,12 @@ jobs:
           cache: false
 {%- endif %}
 {%- raw %}
+      # The answer of the last request of the job: a repeated run of the same request does not ask the API (ADR 0044).
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .git/maintain-answer-${{ matrix.job }}.json
+          key: maintain-answer-${{ matrix.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: maintain-answer-${{ matrix.job }}-
       - name: Maintain ${{ matrix.job }}
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -73,4 +79,10 @@ jobs:
           git config user.email "$(gh api "/users/$login" --jq .id)+$login@users.noreply.github.com"
           gh auth setup-git
           mise run maintain -- provide "$JOB"
+      # Also after a failed check: the next run takes the answer instead of a new request.
+      - if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .git/maintain-answer-${{ matrix.job }}.json
+          key: maintain-answer-${{ matrix.job }}-${{ github.run_id }}-${{ github.run_attempt }}
 {% endraw %}

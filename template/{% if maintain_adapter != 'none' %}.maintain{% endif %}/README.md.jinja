@@ -32,9 +32,11 @@ Jobs: `docs-drift`, `baseline-burndown`, `dead-code`. Every job ends in a pull r
 The environment of the machine holds the API: `MAINTAIN_API_URL` (the base URL, such as `https://api.openai.com/v1`), `MAINTAIN_API_KEY` and `MAINTAIN_MODEL`. Any service with Chat Completions and a JSON Schema of the answer fits.
 
 The request holds the instruction, the files of the job, read-only context and the list of tracked paths. Context is the tracked files that the files of the job name in backticks; a named folder stands for its files. Files over 100 kB, or over 1 MB in total, are left out and listed. The answer is a list of edits: a path with the whole new content, or a deletion. `provide` applies only edits inside the paths of the job.
+
+`provide` stores a valid answer in `.git/maintain-answer-<job>.json` with a key of the job, the base commit, the model and a hash of the request. A repeated run of the same request takes the stored answer and does not ask the API, so a failed check costs no second answer (ADR 0044).
 {%- if maintain_provider != 'none' %}
 
-`.github/workflows/standard-maintain.yml` runs `provide` on the runner: by hand for one job, and for every job by the schedule of the answer `maintain_schedule`. The GitHub App of the secrets `REPORT_APP_CLIENT_ID` and `REPORT_APP_PRIVATE_KEY` pushes the branch and opens the pull request, so CI runs on it. The workflow passes no credentials: the runner holds the variables of the API.
+`.github/workflows/standard-maintain.yml` runs `provide` on the runner: by hand for one job, and for every job by the schedule of the answer `maintain_schedule`. The GitHub App of the secrets `REPORT_APP_CLIENT_ID` and `REPORT_APP_PRIVATE_KEY` pushes the branch and opens the pull request, so CI runs on it. The workflow passes no credentials: the runner holds the variables of the API. The GitHub Actions cache keeps the stored answer between runs, also after a failed run.
 {%- endif %}
 
 ## Own adapter

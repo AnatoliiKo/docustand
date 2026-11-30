@@ -3,6 +3,12 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- `provide` stores a valid answer of the API in `.git/maintain-answer-<job>.json`, see ADR 0044. A repeated run with the same job, base commit, model and request takes the stored answer and does not ask the API. `standard-maintain.yml` keeps the file in the GitHub Actions cache with `actions/cache` 6.1.0, also after a failed run.
+
 ## 0.16.0 — 2026-11-30
 
 ### Changed

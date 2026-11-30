@@ -2,6 +2,7 @@
 
 The manifest, the protected paths and the answers come from the base commit, never from the tree of the agent.
 """
+import hashlib
 import json
 import os
 import re
@@ -615,6 +616,32 @@ def request_key(root: Path, job: Job, base: str) -> str:
     return KEY_CHARS.sub("-", f"{repo}:{job.name}:{base[:12]}")[:200]
 
 
+# ADR 0044
+def answer_file(root: Path, job: Job) -> Path:
+    path = Path(git(root, "rev-parse", "--git-path", f"maintain-answer-{job.name}.json").stdout.strip())
+    return path if path.is_absolute() else root / path
+
+
+def answer_key(key: str, model: str, text: str) -> str:
+    """The idempotency key with the model and a hash of the request: another request needs another answer."""
+    return f"{key}:{model}:{hashlib.sha256(text.encode()).hexdigest()[:16]}"
+
+
+def stored_answer(root: Path, job: Job, key: str) -> str | None:
+    """The stored answer of the same request, or None."""
+    try:
+        data = json.loads(answer_file(root, job).read_text())
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict) and data.get("key") == key and isinstance(data.get("answer"), str):
+        return data["answer"]
+    return None
+
+
+def store_answer(root: Path, job: Job, key: str, answer: str) -> None:
+    answer_file(root, job).write_text(json.dumps({"key": key, "answer": answer}, ensure_ascii=False))
+
+
 def ask(settings: dict[str, str], key: str, text: str) -> str:
     """One chat completion with the schema of the answer; returns the content of the answer."""
     import openai
@@ -691,7 +718,16 @@ def provide(root: Path, job_name: str, local: bool) -> int:
     text, left = request_text(root, base, job, boundary)
     for path in left:
         print(f"left out of the request, over the size limit: {path}")
-    edits = edits_of(ask(settings, request_key(root, job, base), text))
+    key = request_key(root, job, base)
+    stored = answer_key(key, settings["MAINTAIN_MODEL"], text)
+    answer = stored_answer(root, job, stored)
+    if answer is None:
+        answer = ask(settings, key, text)
+        edits = edits_of(answer)
+        store_answer(root, job, stored, answer)
+    else:
+        print("the answer of this request is stored; the API is not asked again")
+        edits = edits_of(answer)
     apply_edits(root, boundary, edits)
     return publish(root, job_name, local)
 
