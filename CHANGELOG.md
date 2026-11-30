@@ -3,6 +3,13 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- The agent `reviewer` returns a second table with a verdict and evidence for each `Done when` condition of the task: `met`, `not met`, `contradicts` or `outside the diff`, see ADR 0040. A change outside `Goal` is a blocking finding under the rule `Task`.
+- The skill `pr-ready` drafts the edit of `docs/tasks.md` from that table and commits it after the owner's yes.
+
 ## 0.14.0 — 2026-11-30
 
 ### Added
