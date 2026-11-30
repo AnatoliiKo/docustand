@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `maintain_schedule` accepts `monthly` and `weekly` when `maintain_provider` is set; `maintain_provider` other than `none` needs `maintain_adapter` other than `none`.
 
+### Fixed
+
+- `guard_pr_create` passes `gh pr create` from a checkout without `.repo.yaml` in its root: such a repository is outside the standard and has no `pr-ready`.
+
 ## 0.14.0 — 2026-11-30
 
 ### Added

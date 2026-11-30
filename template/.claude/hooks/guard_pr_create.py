@@ -5,7 +5,8 @@ The mark is read in the checkout the PR comes from: the directory after `cd` or 
 in the same command, or, with `-R`/`--repo`/`GH_REPO`, the checkout among the hook's cwd
 and the `cd`, `pushd` and `git -C` directories of the command whose remote is that
 repository. The call passes when no such checkout is known: the mark of an unknown
-checkout cannot be read, and the CI of the target repository is the backstop.
+checkout cannot be read, and the CI of the target repository is the backstop. A checkout
+without `.repo.yaml` in its root is outside the standard and has no `pr-ready` to run.
 """
 
 import os
@@ -70,6 +71,11 @@ def is_ready(checkout):
     return False
 
 
+def under_standard(checkout):
+    root = git(checkout, "rev-parse", "--show-toplevel")
+    return bool(root) and os.path.isfile(os.path.join(root, ".repo.yaml"))
+
+
 def main():
     parsed = read_bash_input()
     if parsed is None:
@@ -90,7 +96,7 @@ def main():
             checkout = next((d for d in [directory] + known if d and has_remote(d, repo)), None)
         else:
             checkout = directory
-        if checkout and not is_ready(checkout):
+        if checkout and under_standard(checkout) and not is_ready(checkout):
             block(MESSAGE)
 
 
