@@ -24,6 +24,14 @@
 - Next: install a provider command on the runner `vm-docker` and run `provide` on `cinema-ops`; then a scheduled workflow for `maintain_schedule`.
 - Refs: ADR 0027, ADR 0035, ADR 0039, PR 24, `cinema-ops` PR 145 and PR 146.
 
+### Add the guard layer for Codex and block AI attribution
+
+- Goal: Codex in a repository of the standard meets the same early guards as Claude Code, and no commit or PR names an AI tool.
+- Done when: the template renders `.codex/config.toml` whose `PreToolUse` hooks block `git commit --no-verify`, writes to protected paths and edits of them through `apply_patch` in a `codex exec` run; commitlint rejects `Co-authored-by: Codex <noreply@openai.com>` and the trailers of 8 other AI tools; `check-pr-body` rejects links to AI chat sessions.
+- Stopped at: Codex 0.172.0 runs project hooks of `.codex/config.toml` after `/hooks` trust; `ask` of `PreToolUse` fails open there.
+- Next: the template files and tests.
+- Refs: ADR 0002, ADR 0028.
+
 ## Backlog
 
 - Add a triage task that sorts every finding of a new project into tool fixes, baseline entries, code errors and owner decisions — onboarding takes days because nothing sorts the findings; test it on `manifold`.

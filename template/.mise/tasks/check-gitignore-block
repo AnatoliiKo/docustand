@@ -38,8 +38,9 @@ TYPESCRIPT_BLOCK = """\
 node_modules/
 """
 TRACKED = [
-    ".claude/hooks/_shell.py", ".claude/hooks/guard_bash.py", ".claude/hooks/guard_pr_create.py",
-    ".claude/hooks/guard_pr_merge.py", ".claude/settings.json",
+    ".claude/hooks/_shell.py", ".claude/hooks/guard_bash.py", ".claude/hooks/guard_patch.py",
+    ".claude/hooks/guard_pr_create.py", ".claude/hooks/guard_pr_merge.py", ".claude/settings.json",
+    ".codex/config.toml",
     ".github/pull_request_template.md", ".github/repo.schema.json",
     ".github/workflows/standard-ci.yml", ".gitignore", ".mise/conf.d/standard.toml",
     ".mise/data/root-files.txt", ".mise/data/size-limits.json", ".mise/data/task-verbs.txt",

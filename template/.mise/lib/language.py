@@ -35,7 +35,8 @@ def read_language(root: Path) -> str:
 RENDERED = frozenset({
     ".repo.yaml", "AGENTS.md", "CLAUDE.md",
     ".claude/settings.json", ".claude/hooks/_shell.py", ".claude/hooks/guard_bash.py",
-    ".claude/hooks/guard_pr_create.py", ".claude/hooks/guard_pr_merge.py",
+    ".claude/hooks/guard_patch.py", ".claude/hooks/guard_pr_create.py", ".claude/hooks/guard_pr_merge.py",
+    ".codex/config.toml",
     ".config/commitlint.config.mjs", ".config/hk.pkl", ".config/lychee.toml", ".config/rumdl.toml",
     ".config/typos.toml", ".config/dependency-cruiser.standard.cjs",
     ".tflint.hcl", "eslint.config.mjs",

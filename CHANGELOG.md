@@ -3,6 +3,18 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- `.codex/config.toml` runs the guard hooks of `.claude/hooks/` in Codex, see ADR 0041: `guard_bash.py --no-ask`, `guard_pr_create.py` and `guard_pr_merge.py` for shell commands, the new `guard_patch.py` for `apply_patch` edits, and a block of the GitHub MCP tools that `.claude/settings.json` denies. Codex skips an `ask` decision, so a write to a protected path is blocked there. Codex runs the hooks after `/hooks` trusts them. `.codex/**` is protected and allowed at the root.
+
+### Changed
+
+- commitlint rule `trailer-no-claude` is now `trailer-no-ai`: it rejects a trailer that names any AI tool or vendor, such as `Co-authored-by: Codex <noreply@openai.com>`, Copilot, Cursor, Gemini or aider.
+- `check-pr-body` also rejects links to ChatGPT, Codex, Gemini and Copilot sessions and `Co-authored-by` lines of AI tools.
+- The `Text rules` of `AGENTS.md` forbid the credit of any AI tool in commits and PR descriptions.
+
 ## 0.14.0 — 2026-11-30
 
 ### Added

@@ -22,7 +22,7 @@ They come from `~/.claude/CLAUDE.md`; if that file disagrees with this one, the 
 
 ## Git and GitHub
 
-- No `Co-Authored-By: Claude`, no «Generated with Claude Code», no session links in commits, PRs, issues or releases; commitlint rejects them.
+- No trailer of an AI tool (`Co-Authored-By: Claude`, `Co-authored-by: Codex`, Copilot, Cursor and others), no «Generated with …» line, no links to AI chat sessions in commits, PRs, issues or releases; commitlint and `check-pr-body` reject them.
 - Commit or push only when the owner asks. Branch first when on the default branch.
 
 ## iOS projects
