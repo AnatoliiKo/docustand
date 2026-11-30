@@ -1,6 +1,6 @@
 # Managed by the repository standard; change it only with the owner's approval.
 # Runs maintenance jobs through the OpenAI-compatible API of the runner: MAINTAIN_API_URL, MAINTAIN_API_KEY and
-# MAINTAIN_MODEL live in its environment, the workflow passes none (ADR 0043).
+# MAINTAIN_MODEL live in its environment, the workflow passes none (ADR 0045).
 name: standard-maintain
 
 on:
@@ -14,6 +14,10 @@ on:
         description: Maintenance job
         type: choice
         options: [docs-drift, baseline-burndown, dead-code]
+      context:
+        description: Context of the request (ADR 0045)
+        type: choice
+        options: [changes, named]
 {% raw %}
 concurrency:
   group: standard-maintain
@@ -55,10 +59,12 @@ jobs:
           cache: false
 {%- endif %}
 {%- raw %}
-      # The answer of the last request of the job: a repeated run of the same request does not ask the API (ADR 0044).
+      # The answer of the last request (ADR 0044) and the last checked commit of the job (ADR 0045).
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .git/maintain-answer-${{ matrix.job }}.json
+          path: |
+            .git/maintain-answer-${{ matrix.job }}.json
+            .git/maintain-checked-${{ matrix.job }}
           key: maintain-answer-${{ matrix.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: maintain-answer-${{ matrix.job }}-
       - name: Maintain ${{ matrix.job }}
@@ -66,6 +72,8 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           JOB: ${{ matrix.job }}
+          # A scheduled run reads the code changes since the last checked commit.
+          CONTEXT: ${{ inputs.context || 'changes' }}
 {%- endraw %}
 {%- if 'typescript' in stack %}
           # The commit and the push run the hooks: type-aware ESLint needs more than 2 GB.
@@ -78,11 +86,13 @@ jobs:
           git config user.name "$login"
           git config user.email "$(gh api "/users/$login" --jq .id)+$login@users.noreply.github.com"
           gh auth setup-git
-          mise run maintain -- provide "$JOB"
+          mise run maintain -- provide "$JOB" --context "$CONTEXT"
       # Also after a failed check: the next run takes the answer instead of a new request.
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .git/maintain-answer-${{ matrix.job }}.json
+          path: |
+            .git/maintain-answer-${{ matrix.job }}.json
+            .git/maintain-checked-${{ matrix.job }}
           key: maintain-answer-${{ matrix.job }}-${{ github.run_id }}-${{ github.run_attempt }}
 {% endraw %}

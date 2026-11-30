@@ -1,4 +1,4 @@
-"""`provide` of `mise run maintain`: a request to an OpenAI-compatible API and its edits (ADR 0043)."""
+"""`provide` of `mise run maintain`: a request to an OpenAI-compatible API and its edits (ADR 0045)."""
 
 import json
 import threading
@@ -113,7 +113,7 @@ def test_provide_sends_a_chat_completion_with_the_schema_and_key(provided, api):
     assert request["path"] == "/v1/chat/completions"
     assert request["headers"]["authorization"] == f"Bearer {KEY}"
     key = request["headers"]["idempotency-key"]
-    assert key.endswith(":" + JOB + ":" + w.git("rev-parse", "origin/main").strip()[:12])
+    assert key.endswith(":" + JOB + ":named:" + w.git("rev-parse", "origin/main").strip()[:12])
     body = api.body()
     assert body["model"] == MODEL
     assert [m["role"] for m in body["messages"]] == ["system", "user"]
@@ -358,3 +358,147 @@ def test_provide_asks_again_when_the_stored_answer_is_broken(provided, api):
 
     assert result.returncode == 0, out(result)
     assert len(api.requests) == 2
+
+
+def context_paths(text: str) -> list[str]:
+    return [f["path"] for f in section(text, "Context, read only")]
+
+
+def test_named_context_takes_entry_files_of_a_large_folder(provided, api):
+    w = provided
+    for name in ("README.md", "package.json", "src/index.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"):
+        w.write(f"pkg/{name}", f"// {name}\n")
+    w.write("small/one.py", "ONE = 1\n")
+    w.write("small/test_one.py", "def test(): pass\n")
+    w.write("small/fixtures/data.txt", "data\n")
+    w.write(DOC, (w.root / DOC).read_text() + "\nPackages: `pkg/` and `small/`.\n")
+    w.commit_base("docs: name folders")
+
+    result = provide(w)
+
+    assert result.returncode == 0, out(result)
+    paths = context_paths(api.user())
+    assert {"pkg/package.json", "pkg/src/index.ts", "small/one.py"} <= set(paths)
+    assert not {"pkg/src/a.ts", "small/test_one.py", "small/fixtures/data.txt"} & set(paths)
+
+
+def checked(w) -> str:
+    path = w.git("rev-parse", "--git-path", "maintain-checked-" + JOB).strip()
+    file = w.root / path
+    return file.read_text().strip() if file.exists() else ""
+
+
+def provide_changes(w):
+    return w.maintain("provide", JOB, "--local", "--context", "changes")
+
+
+def test_changes_without_a_checked_commit_take_the_named_context(provided, api):
+    w = provided
+
+    result = provide_changes(w)
+
+    assert result.returncode == 0, out(result)
+    assert "takes the named context" in result.stdout
+    assert "## Context, read only" in api.user()
+    assert checked(w) == w.git("rev-parse", "origin/main").strip()
+
+
+def test_changes_send_the_diff_since_the_checked_commit(provided, api):
+    w = provided
+    w.write("src/app.py", "VALUE = 'old value'\n")
+    w.commit_base("feat: add app")
+    assert provide_changes(w).returncode == 0
+    fresh_checkout(w)
+    w.write("src/app.py", "VALUE = 'new value'\n")
+    w.write("src/app.test.py", "assert True\n")
+    w.write("pnpm-lock.yaml", "lock: 1\n")
+    w.commit_base("feat: change app")
+
+    result = provide_changes(w)
+
+    assert result.returncode == 0, out(result)
+    text = api.user()
+    assert "## Context, read only" not in text and "## Code changes" in text
+    assert "+VALUE = 'new value'" in text and "feat: change app" in text
+    assert "src/app.test.py" not in text.split("## Tracked paths")[0]
+    assert "pnpm-lock.yaml" not in text.split("## Tracked paths")[0]
+    head = w.git("rev-parse", "origin/main").strip()
+    assert ":changes-" in api.requests[-1]["headers"]["idempotency-key"]
+    assert checked(w) == head
+
+
+def test_changes_put_a_diff_that_removes_a_quoted_string_first(provided, api):
+    w = provided
+    w.write("src/big.py", "A = 1\n")
+    w.write("src/label.py", "LABEL = 'Check for updates'\n")
+    w.write(DOC, (w.root / DOC).read_text() + "\nThe button «Check for updates» checks.\n")
+    w.commit_base("feat: add label")
+    assert provide_changes(w).returncode == 0
+    fresh_checkout(w)
+    w.write("src/big.py", "A = 2\n")
+    w.write("src/label.py", "LABEL = 'Check'\n" + "B = 2\n" * 50)
+    w.commit_base("feat: rename the button")
+
+    result = provide_changes(w)
+
+    assert result.returncode == 0, out(result)
+    diff = api.user().split("### Diff", 1)[1]
+    # The diff of `label.py` is the larger one; only its removed quoted string puts it first.
+    assert diff.index("src/label.py") < diff.index("src/big.py")
+
+
+def test_changes_without_code_changes_ask_nothing(provided, api):
+    w = provided
+    assert provide_changes(w).returncode == 0
+    fresh_checkout(w)
+    w.write(DOC, (w.root / DOC).read_text() + "\nA new fact.\n")
+    w.commit_base("docs: add a fact")
+
+    result = provide_changes(w)
+
+    assert result.returncode == 0, out(result)
+    assert "no code changes since" in result.stdout
+    assert len(api.requests) == 1
+    assert checked(w) == w.git("rev-parse", "origin/main").strip()
+
+
+def test_changes_keep_the_checked_commit_after_a_failed_check(provided, api):
+    w = provided
+    assert provide_changes(w).returncode == 0
+    first = checked(w)
+    fresh_checkout(w)
+    w.write("src/app.py", "VALUE = 1\n")
+    w.commit_base("feat: add app")
+    api.answer([{"path": DOC, "content": (w.root / DOC).read_text() + "x\n", "delete": False}])
+    (w.stub / "mise-fail").write_text("")
+
+    result = provide_changes(w)
+
+    assert result.returncode == 1
+    assert checked(w) == first
+
+
+def test_changes_ignore_a_checked_commit_outside_the_history(provided, api):
+    w = provided
+    path = w.root / w.git("rev-parse", "--git-path", "maintain-checked-" + JOB).strip()
+    path.write_text("0" * 40 + "\n")
+
+    result = provide_changes(w)
+
+    assert result.returncode == 0, out(result)
+    assert "takes the named context" in result.stdout
+
+
+def test_provide_rejects_an_unknown_context(provided, api):
+    result = provided.maintain("provide", JOB, "--local", "--context", "all")
+
+    assert result.returncode == 1
+    assert "unknown context `all`" in out(result)
+    assert api.requests == []
+
+
+def test_context_belongs_to_provide_only(provided):
+    result = provided.maintain("start", JOB, "--local", "--context", "changes")
+
+    assert result.returncode == 1
+    assert "usage" in result.stderr

@@ -3,6 +3,13 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- `provide` takes `--context named|changes`, see ADR 0045, which supersedes ADR 0043. `named`, the default, sends the files that the documents name and only the entry files of a named folder, or a folder of at most 5 files whole, instead of every file of the folder. `changes` sends the commits and the code diff since the last checked commit of the job; a diff that removes a string the documents quote comes first. Both leave out tests, fixtures, snapshots and lock files.
+- `standard-maintain.yml` runs scheduled jobs with `changes`, adds the input `context` to manual runs and keeps `.git/maintain-checked-<job>` in the cache.
+
 ## 0.17.0 — 2026-11-30
 
 ### Added

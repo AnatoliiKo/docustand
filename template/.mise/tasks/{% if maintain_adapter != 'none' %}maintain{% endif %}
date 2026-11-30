@@ -4,7 +4,7 @@
 # requires-python = ">=3.13"
 # dependencies = ["pyyaml==6.0.3", "openai==3.60.0"]
 # ///
-"""Usage: maintain prompt|start|publish|run|provide JOB [--local] [-- AGENT COMMAND]
+"""Usage: maintain prompt|start|publish|run|provide JOB [--local] [--context named|changes] [-- AGENT COMMAND]
 
 `run` loads the whole code before the agent starts, so an agent cannot change the publishing step.
 `.mise/lib/` is taken next to this script; the repository is the one of the current folder.
@@ -21,12 +21,23 @@ sys.stdout.reconfigure(line_buffering=True)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import maintain as m
 
-USAGE = "usage: maintain prompt|start|publish|run|provide JOB [--local] [-- AGENT COMMAND]"
+USAGE = "usage: maintain prompt|start|publish|run|provide JOB [--local] [--context named|changes] [-- AGENT COMMAND]"
 
 
 def main(argv: list[str]) -> int:
     split = argv.index("--") if "--" in argv else len(argv)
     args, agent = argv[:split], argv[split + 1:]
+    context = "named"
+    if "--context" in args:
+        at = args.index("--context")
+        if at + 1 >= len(args):
+            print(USAGE, file=sys.stderr)
+            return 1
+        context = args[at + 1]
+        args = args[:at] + args[at + 2:]
+        if args[:1] != ["provide"]:
+            print(USAGE, file=sys.stderr)
+            return 1
     local = "--local" in args
     words = [a for a in args if a != "--local"]
     if len(words) != 2 or words[0] not in ("prompt", "start", "publish", "run", "provide") or len(args) - len(words) > 1 \
@@ -47,7 +58,7 @@ def main(argv: list[str]) -> int:
         if command == "publish":
             return m.publish(root, name, local)
         if command == "provide":
-            return m.provide(root, name, local)
+            return m.provide(root, name, local, context)
         return m.run_job(root, name, local, agent)
     except m.Failure as err:
         print(f"maintain: {err}", file=sys.stderr)
