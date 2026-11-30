@@ -58,3 +58,4 @@
 - Add identifiers to the lines of the review checklist after 10 reviewer runs in `docs/pilot-log.md` — findings cite rules by quote, and false positives cannot be counted per rule.
 - Add an open question marker to the task of a branch, not to the whole `docs/tasks.md` — a marker in one task would block the pull requests of every other task.
 - Add a task mode to `project-docs` that checks `Done when` against accepted ADRs and `Use existing solutions first` — conditions are written without a check of verifiability or of conflicts with ADRs.
+- Review changes to protected files in #54, #43, #39, #33, #22, #20 — they change how checks run outside a template update.
