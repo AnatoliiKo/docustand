@@ -1,6 +1,6 @@
 # Managed by the repository standard; change it only with the owner's approval.
-# Runs maintenance jobs through the provider command `{{ maintain_provider }}` of the runner; the runner holds
-# the credentials of the provider, the workflow passes none (ADR 0039).
+# Runs maintenance jobs through the OpenAI-compatible API of the runner: MAINTAIN_API_URL, MAINTAIN_API_KEY and
+# MAINTAIN_MODEL live in its environment, the workflow passes none (ADR 0043).
 name: standard-maintain
 
 on:
@@ -25,10 +25,11 @@ permissions:
 jobs:
   maintain:
     runs-on: {% endraw %}{{ ci_runs_on }}{% raw %}
-    timeout-minutes: 30
+    # The API holds the request while the model waits for its turn and answers.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
-      # One job at a time: the provider answers one request after another.
+      # One job at a time: the model answers one request after another.
       max-parallel: 1
       matrix:
         job: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.job)) || fromJSON('["docs-drift","baseline-burndown","dead-code"]') }}
@@ -71,11 +72,5 @@ jobs:
           git config user.name "$login"
           git config user.email "$(gh api "/users/$login" --jq .id)+$login@users.noreply.github.com"
           gh auth setup-git
-          code=0
-          mise run maintain -- provide "$JOB" || code=$?
-          if [ "$code" -eq 75 ]; then
-            echo "::notice::The provider has no answer for $JOB yet; the next run sends the same key."
-            exit 0
-          fi
-          exit "$code"
+          mise run maintain -- provide "$JOB"
 {% endraw %}

@@ -1,7 +1,7 @@
 # 0040. Maintenance workflow
 
 Date: 2026-11-30
-Status: accepted
+Status: superseded by ADR 0043
 
 ## Context
 

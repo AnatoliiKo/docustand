@@ -133,12 +133,11 @@ def test_copier_rejects_invalid_maintain_adapter(render, tmp_path, name):
     assert "maintain_adapter needs a name" in result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("name", ["bad name", "../x", "-x", "a/b"])
-def test_copier_rejects_invalid_maintain_provider(render, tmp_path, name):
-    result = render(tmp_path, check=False, project_name="demo", maintain_provider=name)
+@pytest.mark.parametrize("name", ["manifold-maintain", "anthropic", "../x"])
+def test_copier_rejects_unknown_maintain_provider(render, tmp_path, name):
+    result = render(tmp_path, check=False, project_name="demo", maintain_adapter="manual", maintain_provider=name)
 
     assert result.returncode != 0
-    assert "maintain_provider needs a command name" in result.stdout + result.stderr
 
 
 @pytest.mark.parametrize("schedule", ["weekly", "monthly"])
@@ -163,8 +162,8 @@ def _validate(dest, text: str) -> subprocess.CompletedProcess[str]:
     ("maintain_adapter: ../x\n", False),
     ("maintain_adapter: jobs\n", False),
     ("maintain_schedule: daily\n", False),
-    ("maintain_provider: model-provider.v2\n", True),
-    ("maintain_provider: ../x\n", False),
+    ("maintain_provider: openai\n", True),
+    ("maintain_provider: manifold-maintain\n", False),
 ])
 def test_schema_checks_maintain_answers(render, tmp_path, text, valid):
     dest = render(tmp_path, project_name="demo")

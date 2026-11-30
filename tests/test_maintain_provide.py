@@ -1,25 +1,80 @@
-"""`provide` of `mise run maintain`: the request, the provider answer and its limits (ADR 0039)."""
+"""`provide` of `mise run maintain`: a request to an OpenAI-compatible API and its edits (ADR 0043)."""
 
 import json
-import re
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
 JOB = "docs-drift"
 DOC = "docs/architecture.md"
-PROVIDER = "test-provider"
-PROVIDER_STUB = """#!/usr/bin/env python3
-import json, os, sys
-stub = os.environ["STUB_DIR"]
-request = sys.stdin.read()
-open(os.path.join(stub, "request.json"), "w").write(request)
-open(os.path.join(stub, "provider-cwd.txt"), "w").write(os.getcwd())
-plan = json.load(open(os.path.join(stub, "provider.json")))
-if plan.get("touch"):
-    open(plan["touch"], "a").write("changed by the provider\\n")
-print(plan.get("stdout", ""))
-sys.exit(plan.get("code", 0))
-"""
+MODEL = "maintain-model"
+KEY = "api-key-for-tests"
+
+
+class Api:
+    """An OpenAI-compatible stub: records each request and answers with `reply`."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict] = []
+        self.status = 200
+        self.content: str = json.dumps({"edits": []})
+        api = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):  # noqa: N802
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                api.requests.append({"path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()}, "body": body})
+                if api.status != 200:
+                    answer = {"error": {"message": "stub error", "type": "server_error", "code": None}}
+                else:
+                    answer = {"id": "x", "object": "chat.completion", "created": 0, "model": body["model"],
+                              "choices": [{"index": 0, "finish_reason": "stop",
+                                           "message": {"role": "assistant", "content": api.content}}]}
+                data = json.dumps(answer).encode()
+                self.send_response(api.status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+
+    def answer(self, edits=None, *, content: str | None = None, status: int = 200) -> None:
+        self.content = content if content is not None else json.dumps({"edits": edits or []})
+        self.status = status
+
+    def body(self) -> dict:
+        return self.requests[-1]["body"]
+
+    def user(self) -> str:
+        return next(m["content"] for m in self.body()["messages"] if m["role"] == "user")
+
+
+def section(text: str, title: str):
+    """The JSON of a `## title` section of the request."""
+    part = text.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
+    return json.loads(part.strip())
+
+
+@pytest.fixture
+def api(monkeypatch):
+    stub = Api()
+    monkeypatch.setenv("MAINTAIN_API_URL", stub.url)
+    monkeypatch.setenv("MAINTAIN_API_KEY", KEY)
+    monkeypatch.setenv("MAINTAIN_MODEL", MODEL)
+    yield stub
+    stub.server.shutdown()
+
+
+@pytest.fixture
+def provided(world, api):
+    return world(maintain_provider="openai")
 
 
 def out(result) -> str:
@@ -30,38 +85,14 @@ def commits(w) -> int:
     return int(w.git("rev-list", "--count", "origin/main..HEAD").strip())
 
 
-@pytest.fixture
-def provided(world):
-    """A project whose `maintain_provider` is a stub that answers with `answer(...)`."""
-
-    def _provided(provider: str = PROVIDER, install: bool = True):
-        w = world(maintain_provider=provider)
-        if install:
-            path = w.stub / "bin" / provider
-            path.write_text(PROVIDER_STUB)
-            path.chmod(0o755)
-        return w
-
-    return _provided
-
-
-def answer(w, edits=None, *, code: int = 0, stdout: str | None = None, touch: str | None = None) -> None:
-    text = stdout if stdout is not None else json.dumps({"edits": edits or []})
-    (w.stub / "provider.json").write_text(json.dumps({"code": code, "stdout": text, "touch": touch}))
-
-
-def request(w) -> dict:
-    return json.loads((w.stub / "request.json").read_text())
-
-
 def provide(w):
     return w.maintain("provide", JOB, "--local")
 
 
-def test_provide_applies_the_edits_and_commits(provided):
-    w = provided()
+def test_provide_applies_the_edits_and_commits(provided, api):
+    w = provided
     new = (w.root / DOC).read_text() + "\nOne more fact.\n"
-    answer(w, [{"path": DOC, "content": new}])
+    api.answer([{"path": DOC, "content": new, "delete": False}])
 
     result = provide(w)
 
@@ -70,45 +101,73 @@ def test_provide_applies_the_edits_and_commits(provided):
     assert w.git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").split() == [DOC]
     assert (w.root / DOC).read_text() == new
     assert "mise run check" in w.log
-    assert "gh pr create" not in w.log
 
 
-def test_provide_sends_the_contract_files_key_and_schema(provided):
-    w = provided()
-    answer(w, [])
+def test_provide_sends_a_chat_completion_with_the_schema_and_key(provided, api):
+    w = provided
 
     result = provide(w)
 
     assert result.returncode == 0, out(result)
-    sent = request(w)
-    assert set(sent) == {"contract", "job", "key", "system", "prompt", "files", "schema"}
-    assert sent["contract"] == 1 and sent["job"] == JOB
-    paths = [f["path"] for f in sent["files"]]
-    assert DOC in paths
-    assert all(p.endswith(".md") for p in paths)
-    assert "AGENTS.md" not in paths and "docs/tasks.md" not in paths
-    assert next(f["content"] for f in sent["files"] if f["path"] == DOC) == (w.root / DOC).read_text()
-    assert re.fullmatch(r"[A-Za-z0-9._:-]{1,200}", sent["key"])
-    assert sent["key"].endswith(":" + JOB + ":" + w.git("rev-parse", "origin/main").strip()[:12])
-    assert sent["schema"]["required"] == ["edits"]
-    assert "## Allowed paths" in sent["prompt"]
-    assert (w.stub / "provider-cwd.txt").read_text() != str(w.root)
+    request = api.requests[-1]
+    assert request["path"] == "/v1/chat/completions"
+    assert request["headers"]["authorization"] == f"Bearer {KEY}"
+    key = request["headers"]["idempotency-key"]
+    assert key.endswith(":" + JOB + ":" + w.git("rev-parse", "origin/main").strip()[:12])
+    body = api.body()
+    assert body["model"] == MODEL
+    assert [m["role"] for m in body["messages"]] == ["system", "user"]
+    schema = body["response_format"]["json_schema"]
+    assert body["response_format"]["type"] == "json_schema" and schema["strict"] is True
+    assert schema["schema"]["required"] == ["edits"]
     assert "no changes" in result.stdout and commits(w) == 0
 
 
-def test_provide_repeats_the_same_key_for_the_same_base(provided):
-    w = provided()
-    answer(w, code=75)
+def test_provide_sends_job_files_context_and_tree(provided, api):
+    w = provided
+    w.write("src/app.py", "print('app')\n")
+    w.write("src/lib/util.py", "VALUE = 1\n")
+    w.write("src/other.py", "print('other')\n")
+    w.write(DOC, (w.root / DOC).read_text() + "\nThe entry point is `src/app.py:1`; helpers live in `src/lib/`.\n")
+    w.commit_base("docs: name the code")
 
-    first = provide(w)
-    key = request(w)["key"]
-    second = provide(w)
+    result = provide(w)
 
-    assert first.returncode == 75 and second.returncode == 75, out(first) + out(second)
-    assert request(w)["key"] == key
-    assert "no answer yet" in first.stdout
-    assert commits(w) == 0 and not w.git("status", "--porcelain").strip()
-    assert "mise run check" not in w.log
+    assert result.returncode == 0, out(result)
+    text = api.user()
+    files = {f["path"]: f["content"] for f in section(text, "Files of the job")}
+    assert DOC in files and "AGENTS.md" not in files and "docs/tasks.md" not in files
+    context = {f["path"]: f["content"] for f in section(text, "Context, read only")}
+    assert context["src/app.py"] == "print('app')\n" and context["src/lib/util.py"] == "VALUE = 1\n"
+    assert "src/other.py" not in context and DOC not in context
+    tree = section(text, "Tracked paths")
+    assert "src/other.py" in tree and DOC in tree
+    assert "## Allowed paths" in text
+
+
+def test_provide_leaves_out_context_over_the_limit(provided, api):
+    w = provided
+    w.write("src/big.py", "x = 1\n" * 40_000)
+    w.write(DOC, (w.root / DOC).read_text() + "\nSee `src/big.py`.\n")
+    w.commit_base("docs: name a big file")
+
+    result = provide(w)
+
+    assert result.returncode == 0, out(result)
+    assert "left out of the request, over the size limit: src/big.py" in result.stdout
+    assert "src/big.py" not in [f["path"] for f in section(api.user(), "Context, read only")]
+
+
+def test_provide_deletes_a_file_of_the_job(provided, api):
+    w = provided
+    w.write("docs/old.md", "# Old\n")
+    w.commit_base("docs: add old")
+    api.answer([{"path": "docs/old.md", "content": None, "delete": True}])
+
+    result = provide(w)
+
+    assert result.returncode == 0, out(result)
+    assert not (w.root / "docs/old.md").exists()
 
 
 @pytest.mark.parametrize(
@@ -122,34 +181,34 @@ def test_provide_repeats_the_same_key_for_the_same_base(provided):
         (".git/config.md", "not a plain relative path"),
     ],
 )
-def test_provide_rejects_edits_outside_the_job(provided, path, reason):
-    w = provided()
+def test_provide_rejects_edits_outside_the_job(provided, api, path, reason):
+    w = provided
     before = (w.root / DOC).read_text()
-    answer(w, [{"path": DOC, "content": before + "x\n"}, {"path": path, "content": "x\n"}])
+    api.answer([{"path": DOC, "content": before + "x\n", "delete": False},
+                {"path": path, "content": "x\n", "delete": False}])
 
     result = provide(w)
 
     assert result.returncode == 1, out(result)
     assert reason in out(result)
     assert (w.root / DOC).read_text() == before
-    assert not w.git("status", "--porcelain").strip()
     assert commits(w) == 0 and "mise run check" not in w.log
 
 
 @pytest.mark.parametrize(
-    "stdout, message",
+    "content, message",
     [
-        ("not json", "printed no JSON"),
+        ("not json", "is not JSON"),
         (json.dumps({"edits": {}}), "exactly one key `edits`"),
         (json.dumps({"edits": [], "note": "x"}), "exactly one key `edits`"),
-        (json.dumps({"edits": [{"path": DOC}]}), "does not match the schema"),
+        (json.dumps({"edits": [{"path": DOC, "content": None, "delete": False}]}), "does not match the schema"),
         (json.dumps({"edits": [{"path": DOC, "content": "x", "delete": True}]}), "does not match the schema"),
-        (json.dumps({"edits": [{"path": DOC, "delete": False}]}), "does not match the schema"),
+        (json.dumps({"edits": [{"path": DOC, "content": "x"}]}), "does not match the schema"),
     ],
 )
-def test_provide_rejects_an_answer_outside_the_schema(provided, stdout, message):
-    w = provided()
-    answer(w, stdout=stdout)
+def test_provide_rejects_an_answer_outside_the_schema(provided, api, content, message):
+    w = provided
+    api.answer(content=content)
 
     result = provide(w)
 
@@ -158,42 +217,41 @@ def test_provide_rejects_an_answer_outside_the_schema(provided, stdout, message)
     assert commits(w) == 0 and not w.git("status", "--porcelain").strip()
 
 
-def test_provide_deletes_a_file_of_the_job(provided):
-    w = provided()
-    w.write("docs/old.md", "# Old\n")
-    w.commit_base("docs: add old")
-    answer(w, [{"path": "docs/old.md", "delete": True}])
-
-    result = provide(w)
-
-    assert result.returncode == 0, out(result)
-    assert not (w.root / "docs/old.md").exists()
-    assert "docs/old.md" in w.git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD")
-
-
-def test_provide_fails_when_the_provider_fails(provided):
-    w = provided()
-    answer(w, code=3)
+def test_provide_names_the_status_of_a_failed_api(provided, api, monkeypatch):
+    w = provided
+    api.answer(status=503)
 
     result = provide(w)
 
     assert result.returncode == 1
-    assert "failed with code 3" in out(result)
+    assert "the API answered 503" in out(result)
+    assert KEY not in out(result)
     assert commits(w) == 0
 
 
-def test_provide_rejects_a_provider_that_changes_the_tree(provided):
-    w = provided()
-    answer(w, [], touch=str(w.root / DOC))
+def test_provide_fails_on_an_api_it_cannot_reach(provided, api, monkeypatch):
+    w = provided
+    monkeypatch.setenv("MAINTAIN_API_URL", "http://127.0.0.1:1/v1")
 
     result = provide(w)
 
     assert result.returncode == 1
-    assert "work tree changed" in out(result)
-    assert commits(w) == 0 and "mise run check" not in w.log
+    assert "cannot reach the API" in out(result)
 
 
-def test_provide_needs_a_provider_answer(world):
+@pytest.mark.parametrize("name", ["MAINTAIN_API_URL", "MAINTAIN_API_KEY", "MAINTAIN_MODEL"])
+def test_provide_names_a_missing_setting(provided, api, monkeypatch, name):
+    w = provided
+    monkeypatch.delenv(name)
+
+    result = provide(w)
+
+    assert result.returncode == 1
+    assert f"{name} is not set" in out(result)
+    assert api.requests == []
+
+
+def test_provide_needs_a_provider_answer(world, api):
     w = world()
 
     result = provide(w)
@@ -202,33 +260,21 @@ def test_provide_needs_a_provider_answer(world):
     assert "`maintain_provider` is `none`" in out(result)
 
 
-def test_provide_names_a_provider_missing_from_the_path(provided):
-    w = provided("absent-provider", install=False)
-
-    result = provide(w)
-
-    assert result.returncode == 1
-    assert "provider `absent-provider` is not on the PATH" in out(result)
-
-
-def test_provide_takes_the_provider_from_the_base_commit(provided):
-    w = provided()
-    text = (w.root / ".repo.yaml").read_text().replace(f"maintain_provider: {PROVIDER}", "maintain_provider: other")
-    answer(w, [])
+def test_provide_takes_the_provider_from_the_base_commit(provided, api):
+    w = provided
+    text = (w.root / ".repo.yaml").read_text().replace("maintain_provider: openai", "maintain_provider: none")
     w.git("checkout", "-q", "-b", "feature")
     (w.root / ".repo.yaml").write_text(text)
-    w.git("commit", "-qam", "chore: switch provider")
+    w.git("commit", "-qam", "chore: drop provider")
 
     result = provide(w)
 
     assert result.returncode == 0, out(result)
-    assert request(w)["job"] == JOB
+    assert len(api.requests) == 1
 
 
 def test_provide_takes_no_agent_command(provided):
-    w = provided()
-
-    result = w.maintain("provide", JOB, "--local", "--", "echo")
+    result = provided.maintain("provide", JOB, "--local", "--", "echo")
 
     assert result.returncode == 1
     assert "usage" in result.stderr

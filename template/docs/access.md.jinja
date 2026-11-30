@@ -13,7 +13,7 @@ Expiry is a date in `YYYY-MM-DD` format or `never`.{% endif %}
 {% if language == 'ru' %}| Report GitHub App: чтение и запись Contents и Pull requests, чтение Administration, Checks, Commit statuses и Dependabot alerts | | секреты GitHub Actions `REPORT_APP_CLIENT_ID`, `REPORT_APP_PRIVATE_KEY` | never |{% else %}| Report GitHub App: Contents read and write, Pull requests read and write, Administration read, Checks read, Commit statuses read, Dependabot alerts read | | GitHub Actions secrets `REPORT_APP_CLIENT_ID`, `REPORT_APP_PRIVATE_KEY` | never |{% endif %}
 {%- endif %}
 {%- if maintain_adapter != 'none' and maintain_provider != 'none' %}
-{% if language == 'ru' %}| Учётные данные поставщика `{{ maintain_provider }}` | | окружение раннера |{% else %}| Credentials of the provider `{{ maintain_provider }}` | | environment of the runner |{% endif %} YYYY-MM-DD |
+{% if language == 'ru' %}| Ключ OpenAI-совместимого API для обслуживания | | `MAINTAIN_API_KEY` в окружении раннера |{% else %}| Key of the OpenAI-compatible API of maintenance | | `MAINTAIN_API_KEY` in the environment of the runner |{% endif %} YYYY-MM-DD |
 {%- endif %}
 {%- if level == 'full' and report_schedule != 'off' %}
 {% if language == 'ru' %}| Задача Claude по расписанию для отчётов |{% else %}| Scheduled Claude task for reports |{% endif %} | | never |
