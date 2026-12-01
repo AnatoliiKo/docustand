@@ -3,6 +3,13 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- Every maintenance request holds `AGENTS.md` before the files of the job, see ADR 0046.
+- The key `files` of a job in `.maintain/jobs.yaml` picks the files of the job: `all`, `baselines` or `changes`. `baseline-burndown` takes the JSON baseline files with entries and the files they name, and asks nothing without entries. `dead-code` takes the files changed since the checked commit and the files whose import the diff removed, 30 days on a first run.
+
 ## 0.18.0 — 2026-12-01
 
 ### Changed
