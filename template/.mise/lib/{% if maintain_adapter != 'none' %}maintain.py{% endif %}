@@ -29,6 +29,8 @@ DROPPED_ENV = re.compile(r"^(?:HK|HK_SKIP_.*|GIT_LITERAL_PATHSPECS)$")
 LOCAL_FOLDERS = [".mise", "mise", ".mise-tasks", "mise-tasks", ".config"]
 LOCAL_FILES = ["mise*.toml", ".mise*.toml", "hk.*", ".hkrc.pkl"]
 MAX_TITLE = 72
+# ADR 0046
+FILES = ("all", "baselines", "changes")
 CODE = {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"}
 
 
@@ -73,6 +75,7 @@ class Job:
     baselines: bool = False
     skip_md_exceptions: bool = False
     skip_generated: bool = False
+    files: str = "all"
 
     @property
     def branch(self) -> str:
@@ -106,9 +109,12 @@ def load_job(root: Path, ref: str, name: str) -> Job:
         raise Failure(f"{MANIFEST}: job `{name}` needs `instructions`, `paths` and `commit`")
     if len(raw["commit"]) > MAX_TITLE:
         raise Failure(f"{MANIFEST}: the commit title of `{name}` is longer than {MAX_TITLE} characters")
+    files = raw.get("files", "all")
+    if files not in FILES:
+        raise Failure(f"{MANIFEST}: `files` of `{name}` is one of {', '.join(FILES)}")
     return Job(name, raw["instructions"], _strings(raw.get("paths"), "paths"),
                _strings(raw.get("exclude", []), "exclude"), raw["commit"], raw.get("baselines") is True,
-               raw.get("skip_md_exceptions") is True, raw.get("skip_generated") is True)
+               raw.get("skip_md_exceptions") is True, raw.get("skip_generated") is True, files)
 
 
 def prompt_text(root: Path, ref: str, job: Job) -> str:
@@ -514,6 +520,10 @@ TIMEOUT = 3600
 KEY_CHARS = re.compile(r"[^A-Za-z0-9._:-]")
 QUOTED = re.compile(r"`([^`\s]+)`")
 CONTEXTS = ("named", "changes")
+RULES = "AGENTS.md"
+FIRST_WINDOW_DAYS = 30
+IMPORT = re.compile(r"""(?:\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)['"](\.{1,2}/[^'"]+)['"]""")
+RESOLVE = ("", ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", "/index.ts", "/index.tsx", "/index.js")
 MAX_DIFF = 300_000
 SMALL_FOLDER = 5
 ENTRIES = {"README.md", "package.json", "pyproject.toml", "index.ts", "index.js", "main.ts", "main.py", "__init__.py"}
@@ -617,6 +627,65 @@ def referenced(files: list[dict[str, str]], tracked: list[str]) -> list[str]:
     return [p for p in dict.fromkeys(found) if p not in own and not SKIPPED.search(p)]
 
 
+def baseline_entries(root: Path, ref: str, tracked: list[str]) -> tuple[list[str], list[str]]:
+    """The JSON baseline files with entries and the tracked files their keys name."""
+    files, named_paths = [], []
+    for path in (p for p in tracked if p.startswith(BASELINES) and p.endswith(".json")):
+        try:
+            data = json.loads(show(root, ref, path) or "{}")
+        except ValueError:
+            continue
+        if isinstance(data, dict) and data:
+            files.append(path)
+            named_paths += [k for k in data if k in tracked]
+    return files, list(dict.fromkeys(named_paths))
+
+
+def import_targets(diff: str, tracked: set[str]) -> list[str]:
+    """Tracked files whose relative import a removed line of `diff` held."""
+    found: list[str] = []
+    current = ""
+    for line in diff.splitlines():
+        if line.startswith("--- a/"):
+            current = line[6:]
+        elif line.startswith("-") and not line.startswith("---") and current:
+            for spec in IMPORT.findall(line[1:]):
+                stem = os.path.normpath(os.path.join(os.path.dirname(current), spec)).replace(os.sep, "/")
+                candidates = [stem + ext for ext in RESOLVE]
+                if stem.endswith(".js"):
+                    candidates += [stem[:-3] + ext for ext in (".ts", ".tsx")]
+                found += [c for c in candidates if c in tracked][:1]
+    return list(dict.fromkeys(found))
+
+
+def first_window(root: Path, base: str) -> str:
+    """The base commit of a first `changes` run: the last commit older than the window, or the root."""
+    stamp = int(git(root, "show", "-s", "--format=%ct", base).stdout.strip()) - FIRST_WINDOW_DAYS * 86400
+    older = git(root, "rev-list", "-1", f"--before={stamp}", base).stdout.strip()
+    return older or git(root, "rev-list", "--max-parents=0", base).stdout.split()[0]
+
+
+def job_paths(root: Path, ref: str, job: Job, boundary: Boundary, tracked: list[str], since: str | None) \
+        -> tuple[list[str] | None, str]:
+    """The files of the job by its `files` key, or None and the reason when the job has nothing to do."""
+    allowed = [p for p in tracked if boundary.reason(p) is None]
+    if job.files == "baselines":
+        files, named_paths = baseline_entries(root, ref, tracked)
+        if not files:
+            return None, "no baseline entries"
+        return [p for p in files + named_paths if boundary.reason(p) is None], ""
+    if job.files == "changes":
+        assert since is not None
+        diff = git(root, "diff", "--no-color", "--no-ext-diff", "--no-renames", since, ref).stdout
+        changed = git(root, "diff", "--name-only", "--no-renames", "-z", since, ref).stdout.split("\0")
+        keep = set(allowed)
+        paths = [p for p in changed + import_targets(diff, set(tracked)) if p in keep and not SKIPPED.search(p)]
+        if not paths:
+            return None, f"no code changes since {since[:12]}"
+        return list(dict.fromkeys(paths)), ""
+    return allowed, ""
+
+
 def checked_file(root: Path, job: Job) -> Path:
     path = Path(git(root, "rev-parse", "--git-path", f"maintain-checked-{job.name}").stdout.strip())
     return path if path.is_absolute() else root / path
@@ -672,24 +741,33 @@ def changes(root: Path, since: str, base: str, boundary: Boundary, files: list[d
 
 def request_text(root: Path, ref: str, job: Job, boundary: Boundary, since: str | None = None) \
         -> tuple[str | None, list[str]]:
-    """The user message: instruction, files of the job, the named context or the code changes, tracked paths.
+    """The user message: instruction, rules, files of the job, the named context or the code changes, tracked paths.
 
-    None when `since` is given and no code changed since it.
+    None and the reason when the job has nothing to do.
     """
     tracked = sorted(p for p in git(root, "ls-files", "-z").stdout.split("\0") if p)
     budget = Budget(root)
-    files = budget.take([p for p in tracked if boundary.reason(p) is None])
-    if since is None:
-        context = "## Context, read only\n\n" + json.dumps(budget.take(referenced(files, tracked)), ensure_ascii=False)
+    rules = budget.take([RULES] if RULES in tracked else [])
+    paths, reason = job_paths(root, ref, job, boundary, tracked, since)
+    if paths is None:
+        return None, [reason]
+    files = budget.take(paths)
+    if job.files != "all":
+        context = ""
+        left = budget.left
+    elif since is None:
+        named_files = [p for p in referenced(files, tracked) if p != RULES]
+        context = "## Context, read only\n\n" + json.dumps(budget.take(named_files), ensure_ascii=False)
         left = budget.left
     else:
         found, over = changes(root, since, ref, boundary, files, tracked)
         if found is None:
-            return None, []
+            return None, [f"no code changes since {since[:12]}"]
         context, left = found, budget.left + over
-    sections = [prompt_text(root, ref, job), "## Files of the job\n\n" + json.dumps(files, ensure_ascii=False),
-                context, "## Tracked paths\n\n" + json.dumps(tracked, ensure_ascii=False)]
-    return "\n\n".join(sections) + "\n", left
+    sections = [prompt_text(root, ref, job), "## Rules of the repository, read only\n\n" + json.dumps(rules, ensure_ascii=False),
+                "## Files of the job\n\n" + json.dumps(files, ensure_ascii=False), context,
+                "## Tracked paths\n\n" + json.dumps(tracked, ensure_ascii=False)]
+    return "\n\n".join(s for s in sections if s) + "\n", left
 
 
 def request_key(root: Path, job: Job, base: str, since: str | None = None) -> str:
@@ -801,12 +879,15 @@ def provide(root: Path, job_name: str, local: bool, context: str = "named") -> i
     provider_of(root, base)
     settings = api_settings()
     boundary = Boundary(root, job, base)
-    since = last_checked(root, job, base) if context == "changes" else None
-    if context == "changes" and since is None:
+    since = last_checked(root, job, base) if context == "changes" or job.files == "changes" else None
+    if job.files == "changes" and since is None:
+        since = first_window(root, base)
+        print(f"no checked commit of this job before the base; the request takes the changes of {FIRST_WINDOW_DAYS} days")
+    elif context == "changes" and since is None:
         print("no checked commit of this job before the base; the request takes the named context")
     text, left = request_text(root, base, job, boundary, since)
     if text is None:
-        print(f"no code changes since {since[:12] if since else ''}; the API is not asked")
+        print(f"{left[0]}; the API is not asked")
         mark_checked(root, job, base)
         return 0
     for path in left:

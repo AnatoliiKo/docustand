@@ -1,6 +1,8 @@
 # Maintenance jobs: the contract of every adapter, independent of an agent.
 # `paths` and `exclude` are globs: `*` and `?` stay within a segment, `**` crosses segments.
 # `maintain` reads this file from the base branch, so an edit by an agent has no effect.
+# `files` picks the files `provide` sends: `all` the paths of the job, `baselines` the baseline files with entries
+# and the files they name, `changes` the code changed since the last checked commit (ADR 0046).
 jobs:
   docs-drift:
     instructions: .maintain/jobs/docs-drift.md
@@ -47,9 +49,11 @@ jobs:
       - "**/go.sum"
       - "**/.terraform.lock.hcl"
     baselines: true
+    files: baselines
     commit: "chore: remove baseline entries"
   dead-code:
     instructions: .maintain/jobs/dead-code.md
     paths: ["**"]
     exclude: *code_exclude
+    files: changes
     commit: "refactor: remove unused code"

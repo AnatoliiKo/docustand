@@ -502,3 +502,102 @@ def test_context_belongs_to_provide_only(provided):
 
     assert result.returncode == 1
     assert "usage" in result.stderr
+
+
+def job_files(text: str) -> list[str]:
+    return [f["path"] for f in section(text, "Files of the job")]
+
+
+def test_rules_of_the_repository_come_first_and_once(provided, api):
+    w = provided
+    w.write(DOC, (w.root / DOC).read_text() + "\nRead `AGENTS.md`.\n")
+    w.commit_base("docs: name the rules")
+
+    result = provide(w)
+
+    assert result.returncode == 0, out(result)
+    text = api.user()
+    rules = section(text, "Rules of the repository, read only")
+    assert [f["path"] for f in rules] == ["AGENTS.md"]
+    assert text.index("## Rules of the repository") < text.index("## Files of the job")
+    assert "AGENTS.md" not in context_paths(text)
+
+
+def burndown(w):
+    return w.maintain("provide", "baseline-burndown", "--local")
+
+
+def test_burndown_without_baseline_entries_asks_nothing(provided, api):
+    w = provided
+    assert all(json.loads(p.read_text() or "{}") == {} for p in (w.root / ".baselines").glob("*.json"))
+
+    result = burndown(w)
+
+    assert result.returncode == 0, out(result)
+    assert "no baseline entries; the API is not asked" in result.stdout
+    assert api.requests == []
+
+
+def test_burndown_sends_the_baselines_and_the_files_they_name(provided, api):
+    w = provided
+    w.write("src/big.py", "x = 1\n")
+    w.write("src/other.py", "y = 2\n")
+    w.write(".baselines/size.json", json.dumps({"src/big.py": {"lines": 900, "until": "2099-01-01"}}) + "\n")
+    w.commit_base("chore: record a big file")
+
+    result = burndown(w)
+
+    assert result.returncode == 0, out(result)
+    files = job_files(api.user())
+    assert ".baselines/size.json" in files and "src/big.py" in files
+    assert "src/other.py" not in files
+
+
+def dead_code(w):
+    return w.maintain("provide", "dead-code", "--local")
+
+
+def test_dead_code_takes_changed_code_and_the_files_of_removed_imports(provided, api):
+    w = provided
+    w.write("src/util.ts", "export const used = 1;\nexport const helper = 2;\n")
+    w.write("src/app.ts", "import { helper } from './util.js';\nconsole.log(helper);\n")
+    w.write("src/other.ts", "export const other = 3;\n")
+    w.commit_base("feat: add code")
+    first = dead_code(w)
+    assert first.returncode == 0, out(first)
+    assert "the request takes the changes of 30 days" in first.stdout
+    fresh_checkout(w)
+    w.write("src/app.ts", "console.log(1);\n")
+    w.commit_base("refactor: stop using the helper")
+
+    result = dead_code(w)
+
+    assert result.returncode == 0, out(result)
+    files = job_files(api.user())
+    assert set(files) == {"src/app.ts", "src/util.ts"}
+    assert ":changes-" in api.requests[-1]["headers"]["idempotency-key"]
+
+
+def test_dead_code_without_code_changes_asks_nothing(provided, api):
+    w = provided
+    assert dead_code(w).returncode == 0
+    fresh_checkout(w)
+    asked = len(api.requests)
+
+    result = dead_code(w)
+
+    assert result.returncode == 0, out(result)
+    assert "no code changes since" in result.stdout
+    assert len(api.requests) == asked
+
+
+def test_job_rejects_an_unknown_files_value(provided, api):
+    w = provided
+    jobs = w.root / ".maintain/jobs.yaml"
+    jobs.write_text(jobs.read_text().replace("files: changes", "files: everything"))
+    w.commit_base("chore: break the manifest")
+
+    result = dead_code(w)
+
+    assert result.returncode == 1
+    assert "`files` of `dead-code` is one of all, baselines, changes" in out(result)
