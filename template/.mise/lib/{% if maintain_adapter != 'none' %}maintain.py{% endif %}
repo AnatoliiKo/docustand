@@ -29,8 +29,8 @@ DROPPED_ENV = re.compile(r"^(?:HK|HK_SKIP_.*|GIT_LITERAL_PATHSPECS)$")
 LOCAL_FOLDERS = [".mise", "mise", ".mise-tasks", "mise-tasks", ".config"]
 LOCAL_FILES = ["mise*.toml", ".mise*.toml", "hk.*", ".hkrc.pkl"]
 MAX_TITLE = 72
-# ADR 0046
-FILES = ("all", "baselines", "changes")
+# ADR 0047
+FILES = ("all", "baselines", "changes", "imports")
 CODE = {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"}
 
 
@@ -641,9 +641,9 @@ def baseline_entries(root: Path, ref: str, tracked: list[str]) -> tuple[list[str
     return files, list(dict.fromkeys(named_paths))
 
 
-def import_targets(diff: str, tracked: set[str]) -> list[str]:
-    """Tracked files whose relative import a removed line of `diff` held."""
-    found: list[str] = []
+def import_targets(diff: str, tracked: set[str]) -> dict[str, list[str]]:
+    """Tracked files whose relative import a removed line of `diff` held, with those lines."""
+    found: dict[str, list[str]] = {}
     current = ""
     for line in diff.splitlines():
         if line.startswith("--- a/"):
@@ -654,8 +654,14 @@ def import_targets(diff: str, tracked: set[str]) -> list[str]:
                 candidates = [stem + ext for ext in RESOLVE]
                 if stem.endswith(".js"):
                     candidates += [stem[:-3] + ext for ext in (".ts", ".tsx")]
-                found += [c for c in candidates if c in tracked][:1]
-    return list(dict.fromkeys(found))
+                for target in [c for c in candidates if c in tracked][:1]:
+                    found.setdefault(target, []).append(f"{current}: {line[1:].strip()}")
+    return found
+
+
+def removed_imports(root: Path, since: str, ref: str, tracked: list[str]) -> dict[str, list[str]]:
+    diff = git(root, "diff", "--no-color", "--no-ext-diff", "--no-renames", since, ref).stdout
+    return import_targets(diff, set(tracked))
 
 
 def first_window(root: Path, base: str) -> str:
@@ -674,12 +680,17 @@ def job_paths(root: Path, ref: str, job: Job, boundary: Boundary, tracked: list[
         if not files:
             return None, "no baseline entries"
         return [p for p in files + named_paths if boundary.reason(p) is None], ""
-    if job.files == "changes":
+    if job.files in ("changes", "imports"):
         assert since is not None
-        diff = git(root, "diff", "--no-color", "--no-ext-diff", "--no-renames", since, ref).stdout
-        changed = git(root, "diff", "--name-only", "--no-renames", "-z", since, ref).stdout.split("\0")
         keep = set(allowed)
-        paths = [p for p in changed + import_targets(diff, set(tracked)) if p in keep and not SKIPPED.search(p)]
+        targets = list(removed_imports(root, since, ref, tracked))
+        if job.files == "imports":
+            paths = [p for p in targets if p in keep and not SKIPPED.search(p)]
+            if not paths:
+                return None, f"no import removed since {since[:12]}"
+            return paths, ""
+        changed = git(root, "diff", "--name-only", "--no-renames", "-z", since, ref).stdout.split("\0")
+        paths = [p for p in changed + targets if p in keep and not SKIPPED.search(p)]
         if not paths:
             return None, f"no code changes since {since[:12]}"
         return list(dict.fromkeys(paths)), ""
@@ -752,7 +763,12 @@ def request_text(root: Path, ref: str, job: Job, boundary: Boundary, since: str 
     if paths is None:
         return None, [reason]
     files = budget.take(paths)
-    if job.files != "all":
+    if job.files == "imports" and since is not None:
+        lines = removed_imports(root, since, ref, tracked)
+        context = "## Removed imports, read only\n\n" + json.dumps(
+            {p: lines[p] for p in (f["path"] for f in files) if p in lines}, ensure_ascii=False)
+        left = budget.left
+    elif job.files != "all":
         context = ""
         left = budget.left
     elif since is None:
@@ -879,8 +895,9 @@ def provide(root: Path, job_name: str, local: bool, context: str = "named") -> i
     provider_of(root, base)
     settings = api_settings()
     boundary = Boundary(root, job, base)
-    since = last_checked(root, job, base) if context == "changes" or job.files == "changes" else None
-    if job.files == "changes" and since is None:
+    by_diff = job.files in ("changes", "imports")
+    since = last_checked(root, job, base) if context == "changes" or by_diff else None
+    if by_diff and since is None:
         since = first_window(root, base)
         print(f"no checked commit of this job before the base; the request takes the changes of {FIRST_WINDOW_DAYS} days")
     elif context == "changes" and since is None:
