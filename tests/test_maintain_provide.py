@@ -557,8 +557,8 @@ def dead_code(w):
     return w.maintain("provide", "dead-code", "--local")
 
 
-def test_dead_code_takes_changed_code_and_the_files_of_removed_imports(provided, api):
-    w = provided
+def stop_using_the_helper(w):
+    """A first run of dead-code, then a commit whose consumer drops the import of `src/util.ts`."""
     w.write("src/util.ts", "export const used = 1;\nexport const helper = 2;\n")
     w.write("src/app.ts", "import { helper } from './util.js';\nconsole.log(helper);\n")
     w.write("src/other.ts", "export const other = 3;\n")
@@ -568,14 +568,50 @@ def test_dead_code_takes_changed_code_and_the_files_of_removed_imports(provided,
     assert "the request takes the changes of 30 days" in first.stdout
     fresh_checkout(w)
     w.write("src/app.ts", "console.log(1);\n")
+    w.write("src/other.ts", "export const other = 4;\n")
     w.commit_base("refactor: stop using the helper")
+
+
+def test_dead_code_takes_the_files_whose_import_was_removed(provided, api):
+    w = provided
+    stop_using_the_helper(w)
 
     result = dead_code(w)
 
     assert result.returncode == 0, out(result)
-    files = job_files(api.user())
-    assert set(files) == {"src/app.ts", "src/util.ts"}
+    text = api.user()
+    assert job_files(text) == ["src/util.ts"]
+    assert section(text, "Removed imports, read only") == {
+        "src/util.ts": ["src/app.ts: import { helper } from './util.js';"]}
     assert ":changes-" in api.requests[-1]["headers"]["idempotency-key"]
+
+
+def test_dead_code_without_a_removed_import_asks_nothing(provided, api):
+    w = provided
+    assert dead_code(w).returncode == 0
+    fresh_checkout(w)
+    w.write("src/other.ts", "export const other = 5;\n")
+    w.commit_base("feat: change other")
+    asked = len(api.requests)
+
+    result = dead_code(w)
+
+    assert result.returncode == 0, out(result)
+    assert "no import removed since" in result.stdout
+    assert len(api.requests) == asked
+
+
+def test_changes_files_take_changed_code_and_removed_import_targets(provided, api):
+    w = provided
+    jobs = w.root / ".maintain/jobs.yaml"
+    jobs.write_text(jobs.read_text().replace("files: imports", "files: changes"))
+    w.commit_base("chore: dead-code reads the changes")
+    stop_using_the_helper(w)
+
+    result = dead_code(w)
+
+    assert result.returncode == 0, out(result)
+    assert set(job_files(api.user())) == {"src/app.ts", "src/other.ts", "src/util.ts"}
 
 
 def test_dead_code_without_code_changes_asks_nothing(provided, api):
@@ -587,17 +623,17 @@ def test_dead_code_without_code_changes_asks_nothing(provided, api):
     result = dead_code(w)
 
     assert result.returncode == 0, out(result)
-    assert "no code changes since" in result.stdout
+    assert "no import removed since" in result.stdout
     assert len(api.requests) == asked
 
 
 def test_job_rejects_an_unknown_files_value(provided, api):
     w = provided
     jobs = w.root / ".maintain/jobs.yaml"
-    jobs.write_text(jobs.read_text().replace("files: changes", "files: everything"))
+    jobs.write_text(jobs.read_text().replace("files: imports", "files: everything"))
     w.commit_base("chore: break the manifest")
 
     result = dead_code(w)
 
     assert result.returncode == 1
-    assert "`files` of `dead-code` is one of all, baselines, changes" in out(result)
+    assert "`files` of `dead-code` is one of all, baselines, changes, imports" in out(result)

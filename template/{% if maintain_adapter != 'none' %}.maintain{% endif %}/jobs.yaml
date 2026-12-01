@@ -2,7 +2,8 @@
 # `paths` and `exclude` are globs: `*` and `?` stay within a segment, `**` crosses segments.
 # `maintain` reads this file from the base branch, so an edit by an agent has no effect.
 # `files` picks the files `provide` sends: `all` the paths of the job, `baselines` the baseline files with entries
-# and the files they name, `changes` the code changed since the last checked commit (ADR 0046).
+# and the files they name, `changes` the code changed since the last checked commit, `imports` the files whose
+# import the changes since the last checked commit removed (ADR 0047).
 jobs:
   docs-drift:
     instructions: .maintain/jobs/docs-drift.md
@@ -55,5 +56,5 @@ jobs:
     instructions: .maintain/jobs/dead-code.md
     paths: ["**"]
     exclude: *code_exclude
-    files: changes
+    files: imports
     commit: "refactor: remove unused code"

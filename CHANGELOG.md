@@ -3,6 +3,12 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- `dead-code` takes only the files whose relative import the changes since the checked commit removed, with the removed lines as read-only context, see ADR 0047, which supersedes ADR 0046. The new `files` value `imports` does it; without such a file the run asks nothing.
+
 ## 0.19.0 — 2026-12-01
 
 ### Changed

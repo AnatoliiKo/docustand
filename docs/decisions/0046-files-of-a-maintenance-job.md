@@ -1,7 +1,7 @@
 # 0046. Files of a maintenance job
 
 Date: 2026-12-01
-Status: accepted
+Status: superseded by ADR 0047
 
 ## Context
 
