@@ -11,9 +11,9 @@
 ### Set up `cinema-ops` as the reference repository
 
 - Goal: one repository shows the whole standard working before docustand reaches other projects.
-- Done when: each condition holds and has a row in `docs/pilot-log.md`: `cinema-ops` is on the latest release and `mise run check` passes 3 times in a row with green CI; a Renovate template update merged without the owner; the scheduled report ran on its own; `docs-drift` and `baseline-burndown` ran on schedule and each opened a PR; `.baselines/` holds only `betterleaks.ignore`; a fresh clone passes `mise install && mise run check`; an agent without context answers the six questions of `README.md`.
-- Stopped at: `cinema-ops` is on `v0.14.0`: Renovate merged the template update PR 147 without the owner, see `docs/pilot-log.md`; `template_updates: auto` since PR 149 and `standard-ci` runs on `vm-docker`; `mise run check` passed 3 times in a row locally and in CI, see `docs/pilot-log.md`; `.baselines/` holds only `betterleaks.ignore`. Under the load of the full suite on the VM, `apps/server/src/actions/agent-update.test.ts` exceeded 5 s and got a 30 s timeout (PR 144).
-- Next: the scheduled report on its own; the scheduled runs of the maintenance task below.
+- Done when: each condition holds and has a row in `docs/pilot-log.md`: `cinema-ops` is on the latest release and `mise run check` passes 3 times in a row with green CI; a Renovate template update merged without the owner; the scheduled report ran on its own; `docs-drift` and `baseline-burndown` ran on schedule, and each opened a PR or ended with `no changes` and no request to the model; `.baselines/` holds only `betterleaks.ignore`; a fresh clone passes `mise install && mise run check`; an agent without context answers the six questions of `README.md`.
+- Stopped at: `cinema-ops` is on `v0.20.0`; Renovate merged the template update PR 147 without the owner, see `docs/pilot-log.md`; `mise run check` passed 3 times in a row locally and in CI; `.baselines/` holds only `betterleaks.ignore`. The scheduled report of 2026-12-01 ran on its own on 2026-12-02, see `docs/pilot-log.md`. The fresh-agent check of the six `README.md` questions dates from 2026-11-10, on `v0.3.11`.
+- Next: the scheduled maintenance run of 2027-01-01; the fresh-agent check on the latest release.
 - Refs: ADR 0027, ADR 0035, ADR 0038, `cinema-ops` PR 139, PR 140, PR 143, PR 144, PR 148 and PR 149.
 
 ### Add the maintenance agent contract
@@ -21,7 +21,7 @@
 - Goal: a project runs scheduled maintenance jobs through a model provider that the owner picks per project; without a provider every other part of the standard works.
 - Done when: `.repo.yaml` accepts `maintain_adapter` and `maintain_schedule` with `none` and `off` as defaults; the `manual` adapter and the provider `openai` on the runner `vm-docker` run `docs-drift` and `baseline-burndown` on `cinema-ops` and open a PR; the adapter folder holds a `README` with the run command.
 - Stopped at: the adapter `manual` ran on `cinema-ops` on 2026-11-28: `docs-drift` opened PR 146, `baseline-burndown` ended without changes, see `docs/pilot-log.md`. `cinema-ops` runs `standard-maintain.yml` on `vm-docker` since 2026-11-30; its first `docs-drift` through a provider command got only the 6 documents of the job and answered with no edits, so `provide` moves to an OpenAI-compatible API with read-only context (ADR 0043). `cinema-ops` is on `v0.16.0` with `maintain_provider: openai` and the model `claude-maintain` of the Manifold gateway. Two `docs-drift` runs on 2026-11-30 got valid answers with 2 and 4 document edits and failed in `mise run check` on tests that outlast their timeouts on the loaded VM; the answers were lost, so `provide` stores them (ADR 0044). The third run opened PR 159 with an edit that fixed no drift; probes on the same base commits chose a named context and a code diff over expanded folders (ADR 0045). On 2026-12-01 `cinema-ops` runs monthly; `baseline-burndown` and `dead-code` sent 954 kB of code each without `AGENTS.md`, so the files of a job follow its `files` key (ADR 0046). The first `dead-code` run on 0.19.0 took 30 days of changes, 965 kB for $3.89 without an edit, so `dead-code` takes only modules that lost an importer (ADR 0047).
-- Next: release ADR 0047, update `cinema-ops`; check the first monthly run on 2027-01-01.
+- Next: the first monthly run on 2027-01-01; `cinema-ops` is on `v0.20.0` with ADR 0047, and its monthly schedule was merged on 2026-12-01 after the slot of that day.
 - Refs: ADR 0027, ADR 0035, ADR 0044, ADR 0045, ADR 0047, PR 24, `cinema-ops` PR 145 and PR 146.
 
 ### Add the `Done when` table to `reviewer` and the task update to `pr-ready`
@@ -31,14 +31,6 @@
 - Stopped at: `reviewer` returns the `Done when` table and `pr-ready` drafts the task edit, see ADR 0041.
 - Next: 3 pull requests of `cinema-ops` through `pr-ready`, each with a row in `docs/pilot-log.md`.
 - Refs: ADR 0029, ADR 0041.
-
-### Add the guard layer for Codex and block AI attribution
-
-- Goal: Codex in a repository of the standard meets the same early guards as Claude Code, and no commit or PR names an AI tool.
-- Done when: the template renders `.codex/config.toml` whose `PreToolUse` hooks block `git commit --no-verify`, writes to protected paths and edits of them through `apply_patch` in a `codex exec` run; commitlint rejects `Co-authored-by: Codex <noreply@openai.com>` and the trailers of 8 other AI tools; `check-pr-body` rejects links to AI chat sessions.
-- Stopped at: in a `codex exec` run of Codex 0.172.0 on a rendered project on 2026-11-30 the hooks blocked `git commit --no-verify`, a write to `mise.toml` and `apply_patch` edits of `.repo.yaml` and `.codex/`; commitlint and `check-pr-body` reject the attribution of 10 AI tools in tests.
-- Next: release the template; trust the hooks with `/hooks` in `cinema-ops` after its update.
-- Refs: ADR 0002, ADR 0028.
 
 ## Backlog
 
@@ -58,3 +50,4 @@
 - Add identifiers to the lines of the review checklist after 10 reviewer runs in `docs/pilot-log.md` — findings cite rules by quote, and false positives cannot be counted per rule.
 - Add an open question marker to the task of a branch, not to the whole `docs/tasks.md` — a marker in one task would block the pull requests of every other task.
 - Add a task mode to `project-docs` that checks `Done when` against accepted ADRs and `Use existing solutions first` — conditions are written without a check of verifiability or of conflicts with ADRs.
+- Update the `uv` and Copier pins in `skills/` through Renovate — each update of `standard.toml` fails `test_skill_tool_versions_match_standard_toml` until the skills are edited by hand.
