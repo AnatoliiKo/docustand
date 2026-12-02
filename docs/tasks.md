@@ -28,8 +28,8 @@
 
 - Goal: each pull request states which `Done when` conditions its branch meets, and `docs/tasks.md` follows the review without a manual edit.
 - Done when: `reviewer` returns a table with a verdict and evidence for each `Done when` condition; `pr-ready` proposes the edit of `docs/tasks.md` from the table and commits it after the owner's yes; on 3 pull requests of `cinema-ops` the owner rejects 0 `met` verdicts, and each run has a row in `docs/pilot-log.md`.
-- Stopped at: `reviewer` returns the `Done when` table and `pr-ready` drafts the task edit, see ADR 0041.
-- Next: 3 pull requests of `cinema-ops` through `pr-ready`, each with a row in `docs/pilot-log.md`.
+- Stopped at: `reviewer` returns the `Done when` table and `pr-ready` drafts the task edit, see ADR 0041. `cinema-ops` PR 168 and PR 169 went through `pr-ready`, and the owner rejected 0 `met` verdicts, see `docs/pilot-log.md`.
+- Next: 1 more pull request of `cinema-ops` through `pr-ready`.
 - Refs: ADR 0029, ADR 0041.
 
 ## Backlog
@@ -51,3 +51,7 @@
 - Add an open question marker to the task of a branch, not to the whole `docs/tasks.md` — a marker in one task would block the pull requests of every other task.
 - Add a task mode to `project-docs` that checks `Done when` against accepted ADRs and `Use existing solutions first` — conditions are written without a check of verifiability or of conflicts with ADRs.
 - Update the `uv` and Copier pins in `skills/` through Renovate — each update of `standard.toml` fails `test_skill_tool_versions_match_standard_toml` until the skills are edited by hand.
+- Update the 60-day schedule rule of the operations template of deployed projects to public repositories only — GitHub disables schedules after 60 days without activity only in public repositories, and `cinema-ops` repeated the rule for a private one.
+- Update the `node` pin of the template to one place — `standard.toml` and the project `mise.toml` both pin it, and `cinema-ops` drifted to a third version in its `Dockerfile`.
+- Add a way to record the review of protected-file changes as done — the report lists the onboarding pull requests of `cinema-ops` every month.
+- Update step 5 of `skills/repo-init/references/maintenance.md` for private Free repositories — branch protection answers 403 there, and the step waits for it.
