@@ -12,8 +12,8 @@
 
 - Goal: one repository shows the whole standard working before docustand reaches other projects.
 - Done when: each condition holds and has a row in `docs/pilot-log.md`: `cinema-ops` is on the latest release and `mise run check` passes 3 times in a row with green CI; a Renovate template update merged without the owner; the scheduled report ran on its own; `docs-drift` and `baseline-burndown` ran on schedule, and each opened a PR or ended with `no changes` and no request to the model; `.baselines/` holds only `betterleaks.ignore`; a fresh clone passes `mise install && mise run check`; an agent without context answers the six questions of `README.md`.
-- Stopped at: `cinema-ops` is on `v0.20.0`; Renovate merged the template update PR 147 without the owner, see `docs/pilot-log.md`; `mise run check` passed 3 times in a row locally and in CI; `.baselines/` holds only `betterleaks.ignore`. The scheduled report of 2026-12-01 ran on its own on 2026-12-02, see `docs/pilot-log.md`. The fresh-agent check of the six `README.md` questions dates from 2026-11-10, on `v0.3.11`.
-- Next: the scheduled maintenance run of 2027-01-01; the fresh-agent check on the latest release.
+- Stopped at: `cinema-ops` is on `v0.20.0`; Renovate merged the template update PR 147 without the owner, see `docs/pilot-log.md`; `mise run check` passed 3 times in a row locally and in CI; `.baselines/` holds only `betterleaks.ignore`. The scheduled report of 2026-12-01 ran on its own on 2026-12-02, see `docs/pilot-log.md`. On `v0.20.0` an agent without context answered the six `README.md` questions, 5 at once and 1 after searching, and hit 21 documentation gaps of `cinema-ops`, see `docs/pilot-log.md`.
+- Next: the scheduled maintenance run of 2027-01-01.
 - Refs: ADR 0027, ADR 0035, ADR 0038, `cinema-ops` PR 139, PR 140, PR 143, PR 144, PR 148 and PR 149.
 
 ### Add the maintenance agent contract
