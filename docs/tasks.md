@@ -1,12 +1,20 @@
 ## In progress
 
+### Move the site details of CI runners out of the standard
+
+- Goal: the standard states only the rule of `ci_runner`; the runner host, its limits and its token stay in the notes of the infrastructure that runs them.
+- Done when: ADR 0048 supersedes ADR 0036 and names no host and no hardware number; `copier.yml`, `skills/repo-init/references/questions.md` and `docs/tasks.md` refer to ADR 0048; `docs/access.md` holds no runner token; `mise run check` passes.
+- Stopped at: the branch of this change holds ADR 0048 and the updated references.
+- Next: the pull request after the owner's decision.
+- Refs: ADR 0036, ADR 0048.
+
 ### Add self-hosted runners for private repositories
 
 - Goal: CI of private projects runs on the owner's machines and stays within the $12 of included GitHub Actions compute per month.
-- Done when: the template answer `ci_runner` sets `runs-on` of `standard-ci` and `standard-report`; a runner container on the VM `docker` runs one job at a time under the limits of ADR 0036 and re-registers after each job; `standard-ci` of `cinema-ops` passes on it; the Actions usage of `cinema-ops` for one month is under $2.
+- Done when: the template answer `ci_runner` sets `runs-on` of `standard-ci` and `standard-report`; a runner container on the VM `docker` runs one job at a time under the limits of the infrastructure notes of the VM and re-registers after each job; `standard-ci` of `cinema-ops` passes on it; the Actions usage of `cinema-ops` for one month is under $2.
 - Stopped at: five runners with the label `vm-docker` run on the VM `docker` since 2026-11-28; `ci-runner-guard` closes the VM, the other containers, the LAN and the VPNs to them. The Linux jobs of `cinema-ops`, `stockpit`, `manifold`, `kids-wallet` and `my-visits-dashboard` run on them; `cinema-ops` takes `ci_runner: vm-docker` from template 0.12.1, which skips the `mise` cache on self-hosted runners. Volumes per runner keep the tools of `mise` and a fixed workdir, so checkout and `mise` take under 30 s; `standard-ci` of a pull request in `cinema-ops` takes 9-11 min.
 - Next: the Actions usage of `cinema-ops` for December.
-- Refs: ADR 0036, `template/.github/workflows/standard-ci.yml.jinja` and the report workflow of the template.
+- Refs: ADR 0048, `template/.github/workflows/standard-ci.yml.jinja` and the report workflow of the template.
 
 ### Set up `cinema-ops` as the reference repository
 

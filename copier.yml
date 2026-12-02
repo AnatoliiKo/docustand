@@ -113,7 +113,7 @@ ci_runner:
   validator: >-
     {% if not ci_runner | regex_search('^[a-z0-9][a-z0-9.-]*$') %}ci_runner needs a runner label of lowercase letters, digits, dots and hyphens.{% endif %}
 
-# A label that starts with "ubuntu-" is a GitHub-hosted runner; any other label is self-hosted (ADR 0036).
+# A label that starts with "ubuntu-" is a GitHub-hosted runner; any other label is self-hosted (ADR 0048).
 ci_runs_on:
   type: str
   default: "{{ ci_runner if ci_runner.startswith('ubuntu-') else '[self-hosted, ' ~ ci_runner ~ ']' }}"
