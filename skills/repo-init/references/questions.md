@@ -51,7 +51,7 @@ Copier, hk and the tools through mise; the structure, the checks and the profile
 2. Manual: `.maintain/` with the jobs `docs-drift`, `baseline-burndown`, `dead-code` and the adapter `manual`; the owner starts a job with a local agent command. Each job ends in a pull request. Costs: the owner runs it; the folder and the `maintain` task need no upkeep.
 3. Own adapter: any other name; the contract is rendered without `manual`, the owner writes the adapter folder.
 
-**CI runner** (ADR 0036). Never a self-hosted label for a public repository: any outside pull request runs its code on the runner.
+**CI runner** (ADR 0048). Never a self-hosted label for a public repository: any outside pull request runs its code on the runner.
 
 1. `ubuntu-latest` (default): GitHub-hosted. Costs: Actions minutes of a private repository count against the included compute.
 2. A self-hosted label, such as `vm-docker`: `standard-ci` and `standard-report` run on `[self-hosted, <label>]`. Costs: the runner must be online and reach the tool downloads of `mise`, PyPI included.

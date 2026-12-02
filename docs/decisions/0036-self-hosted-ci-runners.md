@@ -1,7 +1,7 @@
 # 0036. Self-hosted CI runners
 
 Date: 2026-11-27
-Status: accepted
+Status: superseded by ADR 0048
 
 ## Context
 
