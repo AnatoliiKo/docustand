@@ -32,7 +32,7 @@ Maintenance jobs, when `maintain_adapter` is not `none` (ADR 0045):
 
 With a provider, `standard-maintain.yml` runs `provide` on the runner by hand or by `maintain_schedule`; the report GitHub App opens the pull request, and the runner holds the URL, key and model of the API (ADR 0045).
 
-The scheduled `standard-report` workflow of a project reads the repository and opens or updates the `report` pull request through the report GitHub App; the app bot signs the commit, and a run without findings closes the open pull request.
+The scheduled `standard-report` workflow of a project reads the repository and opens or updates the `report` pull request through the report GitHub App; the app bot signs the commit, and a run without findings closes the open pull request. GitHub starts a scheduled run late under load: the `cinema-ops` report due on 2026-12-01 at 06:17 UTC started on 2026-12-02 at 02:33 UTC.
 
 ## External services
 
