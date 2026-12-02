@@ -1,0 +1,33 @@
+# Guard hooks of the repository standard for Codex; the scripts are shared with Claude Code.
+# Codex runs project hooks after `/hooks` trusts them, once per checkout.
+# `--no-ask`: Codex skips an `ask` decision, so a write to a protected path is blocked.
+
+[[hooks.PreToolUse]]
+matcher = "Bash"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = 'python3 "$(git rev-parse --show-toplevel)/.claude/hooks/guard_bash.py" --no-ask'
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = 'python3 "$(git rev-parse --show-toplevel)/.claude/hooks/guard_pr_create.py"'
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = 'python3 "$(git rev-parse --show-toplevel)/.claude/hooks/guard_pr_merge.py"'
+
+[[hooks.PreToolUse]]
+matcher = "apply_patch"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = 'python3 "$(git rev-parse --show-toplevel)/.claude/hooks/guard_patch.py"'
+
+# The `deny` rules of .claude/settings.json: merges and file writes through the GitHub MCP server.
+[[hooks.PreToolUse]]
+matcher = '^mcp__(plugin_github_)?github__(merge_pull_request|push_files|create_or_update_file)$'
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = 'echo "Merge with gh pr merge and write files through git: the guard hooks check them." >&2; exit 2'

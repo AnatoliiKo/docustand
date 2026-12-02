@@ -15,6 +15,7 @@
       "Edit(/.github/workflows/**)",
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/hooks/**)",
+      "Edit(/.codex/**)",
       "Edit(/.mise/tasks/**)",
       "Edit(/.mise/data/**)",
       "Edit(/.mise/lib/**)",

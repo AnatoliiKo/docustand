@@ -3,7 +3,9 @@
 // mise installs npm packages. The default commitlint parser reads Conventional Commits.
 
 const TYPES = ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"];
-const FORBIDDEN = /claude|anthropic\.com/i;
+// AI tools and their vendors: a trailer that names one credits the tool with the commit.
+const FORBIDDEN =
+  /\b(claude|anthropic|openai|chatgpt|gpt-?\d\w*|codex|copilot|cursor|gemini|windsurf|codeium|devin|aider|junie|tabnine|amazon q|llm)\b/i;
 const EXEMPT_KEYS = new Set(["skip-check"]);
 const TRAILER = /^([A-Za-z0-9][A-Za-z0-9-]*)\s*:\s*(.*)$/;
 const GENERATED_WITH = /^\W*generated with\b/i;
@@ -42,7 +44,7 @@ function trailers(raw) {
   return result.length * 4 >= lines ? result : [];
 }
 
-function claudeTrailers(raw) {
+function aiTrailers(raw) {
   return trailers(raw)
     .filter(({ key }) => !EXEMPT_KEYS.has(key.toLowerCase()))
     .filter(({ key, value }) => FORBIDDEN.test(key) || FORBIDDEN.test(value))
@@ -72,15 +74,15 @@ export default {
   defaultIgnores: false,
   ignores: [
     (message) => gitGenerated(message)
-      && claudeTrailers(message).length === 0
+      && aiTrailers(message).length === 0
       && generatedWithLines(message).length === 0,
   ],
   plugins: [
     {
       rules: {
-        "trailer-no-claude": ({ raw }) => {
-          const found = claudeTrailers(raw);
-          return [found.length === 0, `trailers must not mention Claude or Anthropic: ${found.join("; ")}`];
+        "trailer-no-ai": ({ raw }) => {
+          const found = aiTrailers(raw);
+          return [found.length === 0, `trailers must not name an AI tool: ${found.join("; ")}`];
         },
         "body-no-generated-with": ({ raw }) => {
           const found = generatedWithLines(raw);
@@ -100,7 +102,7 @@ export default {
     "subject-full-stop": [2, "never", "."],
     "body-leading-blank": [2, "always"],
     "footer-leading-blank": [2, "always"],
-    "trailer-no-claude": [2, "always"],
+    "trailer-no-ai": [2, "always"],
     "body-no-generated-with": [2, "always"],
   },
 };

@@ -34,7 +34,12 @@ def block(reason):
 
 
 def ask(reason):
-    """Ask the user to confirm the tool call (Claude Code PreToolUse decision)."""
+    """Ask the user to confirm the tool call (Claude Code PreToolUse decision).
+
+    With `--no-ask` the call is blocked instead: Codex skips an `ask` decision and runs the call.
+    """
+    if "--no-ask" in sys.argv[1:]:
+        block(f"{reason} This agent cannot ask the owner: ask in the chat and let the owner make the change.")
     json.dump({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "ask",

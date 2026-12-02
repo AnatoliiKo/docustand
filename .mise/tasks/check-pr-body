@@ -1,5 +1,5 @@
 #!/usr/bin/env -S uv run --script
-#MISE description="Fail when the pull request description has a generated-by line or a claude.ai link"
+#MISE description="Fail when the pull request description credits an AI tool or links to an AI chat session"
 # /// script
 # requires-python = ">=3.13"
 # ///
@@ -13,7 +13,16 @@ import re
 import sys
 
 GENERATED_WITH = re.compile(r"^\W*generated with\b", re.IGNORECASE)
-CLAUDE_LINK = re.compile(r"claude\.ai\b", re.IGNORECASE)
+# Session and task pages of AI tools: claude.ai, ChatGPT and Codex, Gemini, Copilot.
+AI_LINK = re.compile(
+    r"\b(claude\.ai|chatgpt\.com|chat\.openai\.com|gemini\.google\.com|copilot\.microsoft\.com)\b", re.IGNORECASE
+)
+AI_TOOL = re.compile(
+    r"\b(claude|anthropic|openai|chatgpt|gpt-?\d\w*|codex|copilot|cursor|gemini|windsurf|codeium|devin|aider|junie"
+    r"|tabnine|amazon q|llm)\b",
+    re.IGNORECASE,
+)
+CO_AUTHOR = re.compile(r"^\W*co-authored-by\s*:", re.IGNORECASE)
 
 
 def main() -> int:
@@ -21,8 +30,10 @@ def main() -> int:
     for number, line in enumerate(os.environ.get("PR_BODY", "").splitlines(), start=1):
         if GENERATED_WITH.search(line):
             problems.append(f"PR body:{number}: remove the `Generated with` line")
-        if CLAUDE_LINK.search(line):
-            problems.append(f"PR body:{number}: remove the link to claude.ai")
+        if found := AI_LINK.search(line):
+            problems.append(f"PR body:{number}: remove the link to {found.group(1)}")
+        if CO_AUTHOR.search(line) and AI_TOOL.search(line):
+            problems.append(f"PR body:{number}: remove the Co-authored-by line of an AI tool")
     if problems:
         print("\n".join(problems))
     return 1 if problems else 0
