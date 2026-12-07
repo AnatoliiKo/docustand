@@ -55,3 +55,4 @@
 - Update the `node` pin of the template to one place — `standard.toml` and the project `mise.toml` both pin it, and `cinema-ops` drifted to a third version in its `Dockerfile`.
 - Add a way to record the review of protected-file changes as done — the report lists the onboarding pull requests of `cinema-ops` every month.
 - Update step 5 of `skills/repo-init/references/maintenance.md` for private Free repositories — branch protection answers 403 there, and the step waits for it.
+- Review changes to protected files in #54 — they change how checks run outside a template update.
