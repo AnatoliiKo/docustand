@@ -50,7 +50,7 @@ RENDERED = frozenset({
         "check-adr", "check-adr-history", "check-agents-md", "check-baseline", "check-comments",
         "check-doc-paths", "check-env-example", "check-eslint-suppressions", "check-gitignore-block",
         "check-md-language", "check-md-placement", "check-pr-body", "check-pr-commits", "check-repo-yaml",
-        "check-root", "check-size", "check-tasks-format", "ci-merged-pr", "detect-language", "detect-stack",
+        "check-root", "check-runners", "check-size", "check-tasks-format", "ci-merged-pr", "detect-language", "detect-stack",
         "pr-ready", "report", "tf-validate")),
 })
 # ADRs, temporary files and the changelog record the state of their date, as in `check-doc-paths`.

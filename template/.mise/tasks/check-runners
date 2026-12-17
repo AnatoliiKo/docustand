@@ -1,0 +1,154 @@
+#!/usr/bin/env -S uv run --script
+#MISE description="Fail on a GitHub-hosted runner in a private repository"
+# /// script
+# requires-python = ">=3.13"
+# dependencies = ["pyyaml==6.0.3"]
+# ///
+"""Usage: check-runners [PATH ...]  (checks every workflow, whatever paths are given)
+
+A job of a private repository on an `ubuntu-*`, `windows-*` or `macos-*` runner spends the included
+GitHub Actions minutes. Public repositories, the organizations of EXEMPT_OWNERS and Windows or macOS
+jobs that start only by `workflow_dispatch` pass.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+# Organizations with their own limit of minutes.
+EXEMPT_OWNERS = {"santasy-app"}
+REMOTE = re.compile(r"github[\w.-]*(?::\d+(?=/))?[:/]+([^/]+)/([^/]+?)(?:\.git)?/?$")
+GITHUB_LABEL = re.compile(r"(?<![\w.-])(?:ubuntu|windows|macos)-[\w.-]+")
+MANUAL = re.compile(r"github\.event_name\s*==\s*'workflow_dispatch'|'workflow_dispatch'\s*==\s*github\.event_name")
+
+
+def output(*command: str) -> str | None:
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def is_private(slug: str) -> bool | None:
+    """From the Actions event of this repository, else from `gh`; None when neither answers."""
+    try:
+        repository = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["repository"]
+        if repository["full_name"].lower() == slug.lower():
+            return bool(repository["private"])
+    except (KeyError, TypeError, OSError, ValueError):
+        pass
+    answer = output("gh", "repo", "view", slug, "--json", "isPrivate", "--jq", ".isPrivate")
+    return {"true": True, "false": False}.get(answer)
+
+
+def strings(node) -> list[str]:
+    if isinstance(node, dict):
+        return [s for value in node.values() for s in strings(value)]
+    if isinstance(node, list):
+        return [s for value in node for s in strings(value)]
+    return [node] if isinstance(node, str) else []
+
+
+def input_defaults(triggers, name: str) -> list[str]:
+    if not isinstance(triggers, dict):
+        return []
+    return [s for event in ("workflow_call", "workflow_dispatch")
+            for s in strings((((triggers.get(event) or {}).get("inputs") or {}).get(name) or {}).get("default"))]
+
+
+def github_labels(job: dict, triggers) -> list[str]:
+    runs_on = job.get("runs-on")
+    if isinstance(runs_on, dict):
+        runs_on = runs_on.get("labels")
+    values = strings(runs_on)
+    if "self-hosted" in values:
+        return []
+    for name in re.findall(r"\binputs\.([\w-]+)", " ".join(values)):
+        values += input_defaults(triggers, name)
+    matrix = (job.get("strategy") or {}).get("matrix")
+    for key in re.findall(r"\bmatrix\.([\w-]+)", " ".join(values)):
+        if isinstance(matrix, dict):
+            values += strings(matrix.get(key))
+            values += strings([row.get(key) for row in matrix.get("include") or [] if isinstance(row, dict)])
+        else:
+            values += strings(matrix)
+    return sorted({label for value in values for label in GITHUB_LABEL.findall(value)})
+
+
+def manual_only(triggers, job: dict) -> bool:
+    names = [triggers] if isinstance(triggers, str) else list(triggers or [])
+    if names == ["workflow_dispatch"]:
+        return True
+    condition = str(job.get("if") or "").strip().removeprefix("${{").removesuffix("}}")
+    # One `||` can open the job to another event, so only a plain conjunction counts.
+    return "||" not in condition and any(MANUAL.fullmatch(term.strip()) for term in condition.split("&&"))
+
+
+def runs_on_lines(text: str) -> dict[str, int]:
+    """1-based line of `runs-on` of each job."""
+    def entries(node) -> dict:
+        return {k.value: (k, v) for k, v in node.value} if isinstance(node, yaml.MappingNode) else {}
+
+    jobs = entries(yaml.compose(text)).get("jobs")
+    return {name: entries(job)["runs-on"][0].start_mark.line + 1
+            for name, (_, job) in (entries(jobs[1]) if jobs else {}).items() if "runs-on" in entries(job)}
+
+
+def findings(root: Path) -> list[str]:
+    found = []
+    for path in sorted((root / ".github" / "workflows").glob("*.y*ml")):
+        name = path.relative_to(root).as_posix()
+        text = path.read_text()
+        try:
+            data = yaml.safe_load(text) or {}
+            lines = runs_on_lines(text)
+        except yaml.YAMLError as err:
+            found.append(f"{name}:1: invalid YAML: {err}".replace("\n", " "))
+            continue
+        jobs = data.get("jobs") if isinstance(data, dict) else None
+        if not isinstance(jobs, dict):
+            continue
+        # YAML 1.1 reads the key `on` as `true`.
+        triggers = data.get("on", data.get(True))
+        for job_name, job in jobs.items():
+            if not isinstance(job, dict):
+                continue
+            labels = github_labels(job, triggers)
+            if not labels or (manual_only(triggers, job) and not any(x.startswith("ubuntu-") for x in labels)):
+                continue
+            found.append(f"{name}:{lines.get(job_name, 1)}: job `{job_name}` runs on the GitHub runner "
+                         f"`{', '.join(labels)}`")
+    return found
+
+
+def main() -> int:
+    root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], check=True,
+                               capture_output=True, text=True).stdout.strip())
+    remote = REMOTE.search(output("git", "-C", str(root), "remote", "get-url", "origin") or "")
+    if not remote or remote[1].lower() in EXEMPT_OWNERS:
+        return 0
+    found = findings(root)
+    if not found:
+        return 0
+    slug = f"{remote[1]}/{remote[2]}"
+    private = is_private(slug)
+    if private is False:
+        return 0
+    print("\n".join(found))
+    if not any("GitHub runner" in line for line in found):
+        return 1
+    if private is None:
+        print(f"The visibility of {slug} is unknown; sign in with `gh auth login` or set `GH_TOKEN`.")
+    else:
+        print("A private repository uses a self-hosted runner (answer `ci_runner`); a Windows or macOS job "
+              "may stay on GitHub when only `workflow_dispatch` starts it.")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

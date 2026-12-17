@@ -72,6 +72,8 @@ local commitSteps = new Mapping<String, Step> {
     check = ".mise/tasks/check-repo-yaml"
   }
   ["check-env-example"] = script("check-env-example", "**/*")
+  // A private repository spends no GitHub Actions minutes.
+  ["check-runners"] = script("check-runners", List(".github/workflows/*.yml", ".github/workflows/*.yaml"))
   ["check-gitignore-block"] = script("check-gitignore-block", ".gitignore")
   // Limits per extension are in `.mise/data/size-limits.json`.
   ["check-size"] = script("check-size", "**/*")

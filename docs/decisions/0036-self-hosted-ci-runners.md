@@ -1,7 +1,7 @@
 # 0036. Self-hosted CI runners
 
 Date: 2026-11-27
-Status: accepted
+Status: accepted; Windows and Docker image jobs of private repositories on GitHub-hosted runners are replaced by [ADR 0049](0049-no-actions-minutes-of-private-repositories.md)
 
 ## Context
 

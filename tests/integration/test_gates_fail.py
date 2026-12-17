@@ -248,6 +248,16 @@ def test_fails_on_root_file(project):
     assert_step_fails(check(project), "check-root")
 
 
+def test_fails_on_github_runner_of_a_private_repository(project):
+    root, env = project
+    sh(root, env, "git", "remote", "add", "origin", "https://github.com/someone/demo.git", check=True)
+    event = root.parent / "event.json"
+    event.write_text(json.dumps({"repository": {"full_name": "someone/demo", "private": True}}))
+    env["GITHUB_EVENT_PATH"] = str(event)
+
+    assert_step_fails(check(project), "check-runners")
+
+
 def test_fails_on_adr_without_sections(project):
     write(project[0], "docs/decisions/0001-use-x.md", "# 0001. Use X\n\nStatus: accepted\n\n## Context\n\n- c\n")
 

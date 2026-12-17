@@ -10,7 +10,7 @@ The Copier template owns these files; `copier update` replaces them, and `.claud
 |---|---|
 | `.mise/conf.d/standard.toml` | Standard tools with pinned versions, the `check` task, `postinstall = "hk install --mise"` |
 | `.config/hk.pkl` | Steps per tier: `pre-commit`, `commit-msg`, `pre-push`, `check` |
-| `.mise/tasks/*` | Check scripts: `check-md-placement`, `check-agents-md`, `check-tasks-format`, `check-repo-yaml`, `check-env-example`, `check-comments`, `check-baseline`, `detect-stack`, `pr-ready` and the profile scripts |
+| `.mise/tasks/*` | Check scripts: `check-md-placement`, `check-agents-md`, `check-tasks-format`, `check-repo-yaml`, `check-env-example`, `check-runners`, `check-comments`, `check-baseline`, `detect-stack`, `pr-ready` and the profile scripts |
 | `.github/workflows/standard-*.yml` | CI runs `mise run check`; the report workflow |
 | `.claude/settings.json`, `.claude/hooks/*` | Guard hooks against bypasses, `ask` and `deny` rules |
 | `.config/commitlint.config.mjs`, `.config/typos.toml`, `.config/rumdl.toml`, `.config/lychee.toml`, profile configs such as `.tflint.hcl` | Tool configs as copies, no `extends` |
