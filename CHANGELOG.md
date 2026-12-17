@@ -3,6 +3,12 @@
 All notable changes to this repository are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- `check-runners` fails on a job of a private repository that runs on a GitHub-hosted runner, see ADR 0049. Public repositories, repositories of `Santasy-app` and Windows or macOS jobs started only by `workflow_dispatch` pass. A private repository sets `ci_runner` to a self-hosted label before this update.
+
 ## 0.20.0 — 2026-12-01
 
 ### Changed

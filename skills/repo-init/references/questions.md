@@ -18,7 +18,7 @@ Copier, hk and the tools through mise; the structure, the checks and the profile
 |---|---|---|
 | Level: base or full | always | `level` |
 | Report schedule: monthly, weekly (recommended), twice a week, off | always | `report_schedule` |
-| CI runner: GitHub-hosted `ubuntu-latest` (default) or the label of a self-hosted runner | the repository is private and the owner has self-hosted runners | `ci_runner` |
+| CI runner: GitHub-hosted `ubuntu-latest` (default) or the label of a self-hosted runner | the repository is private; `check-runners` fails there on a GitHub-hosted runner | `ci_runner` |
 | Template updates by Renovate: none, manual (default) or auto (patch and minor merge after the checks) | always | `template_updates` |
 | Language of comments and documents: English (default), Russian, or detect | always | `language` |
 | Maintenance agent: none (recommended for rarely edited projects) or manual | always | `maintain_adapter` |
@@ -53,7 +53,7 @@ Copier, hk and the tools through mise; the structure, the checks and the profile
 
 **CI runner** (ADR 0036). Never a self-hosted label for a public repository: any outside pull request runs its code on the runner.
 
-1. `ubuntu-latest` (default): GitHub-hosted. Costs: Actions minutes of a private repository count against the included compute.
+1. `ubuntu-latest` (default): GitHub-hosted. Costs: in a private repository `check-runners` fails on this default, except in `Santasy-app`.
 2. A self-hosted label, such as `vm-docker`: `standard-ci` and `standard-report` run on `[self-hosted, <label>]`. Costs: the runner must be online and reach the tool downloads of `mise`, PyPI included.
 
 **Report schedule.**
