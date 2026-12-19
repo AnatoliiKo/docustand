@@ -25,5 +25,5 @@ jobs:
       # Git 2.54+ stores hk hooks in git config; the log records which mode CI exercises.
       - name: Git version
         run: git --version
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: mise run test -- -m "integration or not integration"
